@@ -27,15 +27,20 @@
 //
 // The window's palette is ONE for all three buffers, and is live: a change
 // shows at once, on the buffer already on screen as much as on the one just
-// presented. So it never says what this frame's palette says. It holds the NES
-// colours themselves, fixed: entries 0..63 the 64 colours without emphasis,
-// and three banks of 64 (64..255) lent to whichever emphasis modes are in use.
-// A frame's pixels are translated into those as they are copied to the canvas
-// (blit(): one table lookup a byte; the copy was needed anyway -- the core's
-// buffer is 272 wide, the canvas 256). A bank is lent to another mode only
-// once no buffer still waiting or on screen uses it, so what is up never
-// changes colour. Few games use emphasis at all; more than three modes in one
-// stretch of frames (none known) would show the extra ones without it.
+// presented. So an entry a picture waiting or on screen uses never changes. It
+// is three REGIONS of 64 (entries 0..191), each the colours of one frame's
+// palette, emphasis and all, and the 64 NES colours without emphasis, fixed
+// (192..255). A frame almost always uses one palette block -- pixel values
+// 0..63 (the core adds a block only for a palette change in the middle of a
+// frame; none in a minute of play of SMB 1-3) -- and then takes the region that
+// already holds its colours (a game's palette is still most of the time: no
+// write at all), or else a region no picture waiting or on screen uses (at
+// most two are: there is always one), and its pixels are copied with the
+// region's start ADDED, four a word -- 63 + 128 cannot carry into the next
+// byte. A frame of several blocks is translated a pixel at a time into the
+// fixed colours: exact, unless it also uses emphasis (counted in the report:
+// those pixels are shown without it). (The copy was needed anyway: the core's
+// buffer is 272 wide, the canvas 256.)
 //
 // SIXTY FRAMES A SECOND, EXACTLY. The NES makes 60.0988; the display runs at
 // 60, and the audio service takes exactly 800 samples (48 kHz) every display
@@ -101,6 +106,7 @@ HIRAV_HEAP(8388608);
 // The battery RAM's writer (sav_thread): files, nothing deep.
 HIRAV_THREADS(1, 16384);
 
+extern "C" char __image_start[];          // user/dyn.ld: where the loader put this image
 namespace {
 
 using i16 = int16_t;
@@ -147,10 +153,11 @@ u32  g_queue[kBuffers] = {};               // presented, not yet seen, oldest fi
 u32  g_queued = 0;
 u8*  g_pixels = nullptr;                   // the core's frame buffer
 
-// The emphasis banks: palette entries 64 + 64 * (k - 1), k = 1..3.
-struct Bank { i32 mode = -1; u32 used = 0; };   // which emphasis mode (1..7); the frame it was last in
-Bank g_bank[4];
-u32  g_bank_of_buffer[kBuffers] = {};      // the banks each buffer's picture uses (bit k)
+// The palette's regions (above): what each holds, and which each buffer's picture uses.
+constexpr u32 kRegions = 3, kFixed = 64 * kRegions;   // the fixed colours' first entry
+struct Region { i16 code[64]; bool set = false; };
+Region g_region[kRegions];
+i32  g_region_of[kBuffers] = { -1, -1, -1 };   // -1: the fixed colours
 u32  g_frame = 0;
 bool g_pending = false;                    // the core's last frame is not yet presented
 
@@ -162,6 +169,7 @@ bool g_quit = false;
 
 // Measured.
 u32 g_drops = 0, g_runs = 0, g_extra = 0, g_skipped = 0, g_late = 0;
+u32 g_translated = 0, g_no_emphasis = 0;     // frames a pixel at a time; ...of them shown without emphasis
 u64 g_emu_us = 0, g_blit_us = 0;
 u32 g_emu_max = 0;
 
@@ -172,41 +180,48 @@ constexpr u32 rgba(const Nes_Emu::rgb_t& c) {
     return u32(c.red) | u32(c.green) << 8 | u32(c.blue) << 16 | 0xFF000000u;
 }
 
-void set_bank(u32 k, u32 mode) {
-    for (u32 i = 0; i < 64; ++i) g_pal[64 * k + i] = rgba(Nes_Emu::nes_colors[mode * 64 + i]);
-    g_bank[k].mode = i32(mode);
-}
+bool busy(u32 b);
 
-// A bank no buffer waiting or on screen uses.
-bool bank_free(u32 k) {
-    if (g_shown >= 0 && (g_bank_of_buffer[g_shown] >> k & 1u)) return false;
-    for (u32 i = 0; i < g_queued; ++i) if (g_bank_of_buffer[g_queue[i]] >> k & 1u) return false;
+// A region no picture waiting or on screen uses.
+bool region_free(u32 r) {
+    for (u32 b = 0; b < kBuffers; ++b) if (g_region_of[b] == i32(r) && busy(b)) return false;
     return true;
 }
 
-// This frame's palette as entries of the window's: lut[pixel] -> entry. The
-// banks the frame uses, as bits.
-u32 translate(const Nes_Emu::frame_t& f, u8 lut[256]) {
-    u32 banks = 1;
-    for (i32 i = 0; i < f.palette_size; ++i) {
-        const u32 code = u32(f.palette[f.palette_begin + i]) & 511u;
-        const u32 mode = code >> 6, c = code & 63u;
-        u32 k = 0;
-        if (mode) {
-            for (k = 1; k < 4 && g_bank[k].mode != i32(mode); ++k) {}
-            if (k == 4)
-                for (k = 1; k < 4; ++k)
-                    if (g_bank[k].mode < 0 || (g_bank[k].used != g_frame && bank_free(k))) { set_bank(k, mode); break; }
-            if (k == 4) k = 0;                       // no bank to lend: shown without emphasis
-            g_bank[k].used = g_frame;
+// The region for a frame of one palette block: the one holding its colours, or
+// a free one given them. -1 if the frame has several blocks (or, which cannot
+// happen with three buffers, no region is free).
+i32 region_for(const Nes_Emu::frame_t& f) {
+    if (f.palette_size != 64) return -1;
+    const short* pal = f.palette + f.palette_begin;
+    for (u32 r = 0; r < kRegions; ++r)
+        if (g_region[r].set && memcmp(g_region[r].code, pal, sizeof g_region[r].code) == 0) return i32(r);
+    for (u32 r = 0; r < kRegions; ++r) {
+        if (!region_free(r)) continue;
+        for (u32 i = 0; i < 64; ++i) {
+            g_region[r].code[i] = pal[i];
+            g_pal[64 * r + i] = rgba(Nes_Emu::nes_colors[u32(pal[i]) & 511u]);
         }
-        lut[f.palette_begin + i] = u8(64 * k + c);
-        banks |= 1u << k;
+        g_region[r].set = true;
+        return i32(r);
     }
-    return banks;
+    return -1;
 }
 
-constexpr u8 kBlack = 0x0F;                 // the NES's black: bank 0, entry 0x0F
+// The pixel-at-a-time map: into region r, or (r < 0) into the fixed colours.
+void lut_for(const Nes_Emu::frame_t& f, i32 r, u8 lut[256]) {
+    if (r >= 0) { for (u32 i = 0; i < 64; ++i) lut[f.palette_begin + i] = u8(64 * u32(r) + i); return; }
+    bool emphasis = false;
+    for (i32 i = 0; i < f.palette_size; ++i) {
+        const u32 code = u32(f.palette[f.palette_begin + i]) & 511u;
+        emphasis |= code >= 64;
+        lut[f.palette_begin + i] = u8(kFixed + (code & 63u));
+    }
+    ++g_translated;
+    if (emphasis) ++g_no_emphasis;
+}
+
+constexpr u8 kBlack = kFixed + 0x0F;        // the NES's black, among the fixed colours
 
 // The picture's place in a client of g_cw x g_ch: centred, 1:1 -- its left on
 // a word, so rows go a word at a time.
@@ -217,10 +232,22 @@ void layout() {
     g_clear = (1u << kBuffers) - 1u;
 }
 
-// The frame into buffer b, through lut.
-void blit(const Nes_Emu::frame_t& f, const u8 lut[256], u32 b) {
+// The frame into buffer b: in region r, its pixels plus the region's start;
+// else through lut.
+void blit(const Nes_Emu::frame_t& f, i32 r, const u8 lut[256], u32 b) {
     u8* base = g_canvas + b * g_stride * g_ch;
     if (g_clear >> b & 1u) { memset(base, kBlack, g_stride * g_ch); g_clear &= ~(1u << b); }
+    if (r >= 0 && g_ox >= 0 && g_oy >= 0) {           // all of it, one block: an add, four pixels a word
+        const u32 add = u32(r) * 0x40404040u;
+        u8* dst = base + u32(g_oy) * g_stride + u32(g_ox);
+        const u8* src = f.pixels;
+        for (u32 y = 0; y < kH; ++y, src += f.pitch, dst += g_stride) {
+            const u32* sp = reinterpret_cast<const u32*>(src);
+            u32* d = reinterpret_cast<u32*>(dst);
+            for (u32 x = 0; x < kW / 4; ++x) d[x] = sp[x] + add;
+        }
+        return;
+    }
     if (g_ox >= 0 && g_oy >= 0) {                     // all of it: four pixels a word
         u8* dst = base + u32(g_oy) * g_stride + u32(g_ox);
         const u8* src = f.pixels;
@@ -272,9 +299,9 @@ void on_shown(u32 b) {
     g_shown = i32(b);
 }
 
-void present(u32 b, u32 banks) {
+void present(u32 b, i32 region) {
     if (wm_present(g_win, b, g_canvas_id) < 0) { ++g_drops; return; }
-    g_bank_of_buffer[b] = banks;
+    g_region_of[b] = region;
     g_queue[g_queued++] = b;
 }
 
@@ -325,9 +352,10 @@ void show_pending() {
     const Clock t0 = clock();
     u8 lut[256] = {};
     const Nes_Emu::frame_t& f = g_emu->frame();
-    const u32 banks = translate(f, lut);
-    blit(f, lut, b);
-    present(b, banks);
+    const i32 r = region_for(f);
+    if (r < 0 || g_ox < 0 || g_oy < 0) lut_for(f, r, lut);    // the add needs neither
+    blit(f, r, lut, b);
+    present(b, r);
     g_pending = false;
     g_blit_us += us_between(t0, clock());
 }
@@ -595,9 +623,8 @@ bool open_window(const char* rom, const ucfg::State& state) {
     g_cw = req.w; g_ch = req.h;
     layout();
     g_pal = reinterpret_cast<u32*>(uintptr_t(req.palette));
-    for (u32 i = 0; i < 256; ++i) g_pal[i] = 0xFF000000u;
-    set_bank(0, 0);
-    g_bank[0].mode = 0;
+    for (u32 i = 0; i < kFixed; ++i) g_pal[i] = 0xFF000000u;        // the regions: given as frames need them
+    for (u32 i = 0; i < 64; ++i) g_pal[kFixed + i] = rgba(Nes_Emu::nes_colors[i]);
     // Its title: the game's file name, without the folder or ".nes".
     const char* name = rom;
     for (const char* s = rom; *s; ++s) if (*s == '/') name = s + 1;
@@ -610,7 +637,7 @@ bool open_window(const char* rom, const ucfg::State& state) {
     // Black, and shown.
     memset(g_canvas, kBlack, g_stride * g_ch);
     g_clear &= ~1u;
-    present(0, 1u);
+    present(0, -1);
     return true;
 }
 
@@ -636,6 +663,8 @@ void report(u32 underruns) {
     const u32 runs = g_runs ? g_runs : 1u;
     Line().s("quicknes: ").d(g_runs).s(" frames, ").d(g_drops).s(" pictures dropped, ")
           .d(underruns).s(" audio underruns").out();
+    Line().s("quicknes: ").d(g_translated).s(" frames of several palette blocks, ").d(g_no_emphasis)
+          .s(" of them shown without emphasis").out();
     Line().s("quicknes: pacing: ").d(g_extra).s(" frames added, ").d(g_skipped).s(" let go (the ring's guard), ")
           .d(g_late).s(" display frames missed").out();
     Line().s("quicknes: emulation ").d(u32(g_emu_us / runs)).s(" us a frame (max ").d(g_emu_max)
@@ -692,6 +721,9 @@ int umain(const Args& args) {
     state->set("last", path);                         // default-rom = LAST
     state->save();
     Line().s("quicknes: ").s(path).s(" (").d(size).s(" bytes)").out();
+    // Where it runs: a fault's pc (uproc's "killed" line), or rv32emu --profile's,
+    // minus this is an address in user/quicknes.elf (emu/tools/emu-profile).
+    Line().s("quicknes: image at ").x(u32(uintptr_t(__image_start))).out();
 
     if (!open_window(path, *state)) return 1;
     if (!open_sound()) { wm_destroy(g_win); return 1; }

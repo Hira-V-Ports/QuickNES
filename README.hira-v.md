@@ -62,10 +62,22 @@ are `payload/sd/config/QuickNES/app.base.cfg`.
 **The picture.** The core renders 256×240, one byte a pixel, each byte an index
 into that frame's palette (NES colour codes 0–511: 64 colours × 8 emphasis
 modes). The window is `WM_INDEXED8` with three buffers, so the GPU does the
-colour lookup. The window's palette is fixed NES colours: entries 0–63 without
-emphasis, plus three banks of 64 lent to the emphasis modes in use. A frame's
-pixels are translated into those as they are copied to the canvas. The window
-palette can therefore never change under a picture already on screen.
+colour lookup. Its palette is live for all three buffers, so an entry used by a
+picture on screen or queued never changes. It is laid out as:
+
+- entries 0–191: three regions of 64 colours, each one frame's exact palette,
+  emphasis included;
+- entries 192–255: the 64 NES colours without emphasis, fixed.
+
+Almost every frame uses one palette block, pixel values 0–63; none in a minute
+of play of SMB 1–3 used more. Such a frame reuses the region already holding
+its colours (no palette write while a game's palette is still), or takes one
+that no queued or on-screen picture uses. At most two are in use, so one is
+always free. Its pixels are then copied with the region's start added, four
+pixels per 32-bit add (63 + 128 cannot carry into the next byte). A frame whose
+palette changes mid-frame has several blocks and is translated pixel by pixel
+into the fixed colours. That is exact unless it also uses emphasis; the close
+report counts such frames.
 
 **The window** opens at 256×240, pixel for pixel, where it was last
 (`state.cfg`'s `main.x`/`main.y`, fitted to the screen). The window manager lets
@@ -134,10 +146,16 @@ rounding) against the host, and shows every NES frame exactly once.
 
 ## Not yet
 
-- **Andes DSP** (the follow-up): measure on the board first. The app reports
-  emulation and copy time per frame on closing. Candidates: the palette
-  translation in `blit()`, Blip_Buffer's synthesis and saturation, the PPU's
-  sprite/background compositing.
+- **Andes DSP: measured, and not worth it.** Profiled with `rv32emu --profile`
+  and `emu/tools/emu-profile` (SMB gameplay), the app's instructions go to the
+  6502 interpreter (branchy, no SIMD), the PPU's tile loop (already four pixels
+  per word) and the copy. P-ext has no gather for the old per-pixel palette
+  lookup, so the region palette above replaced it instead: the copy is 3.8×
+  cheaper and the app a third cheaper, from 5.6% to 3.8% of the 800 MHz A25 in
+  instructions. The one P-ext fit, saturating the sound samples (`sclip32`),
+  would save about 1%. Left: libu's byte-loop `memset`/`memcpy` (~3–4% here,
+  but a system-wide choice) and the ILM for the interpreter loop, if the board
+  shows fetch stalls.
 - The board itself: speed, and the pacing against real window-manager timing.
 - Player 2, save states, and scaling (2×, 3×, 4×; for now the picture is always 1:1).
 - Accuracy is QuickNES's: blargg's `apu_test` fails test 4 (frame IRQ timing).
