@@ -1,0 +1,5 @@
+# Game ROMs for testing: copyrighted, never committed. Put them here, or anywhere.
+/roms/
+*.nes
+# battery saves the app writes beside a ROM
+*.sav
