@@ -47,7 +47,7 @@ the YM2413 tables.
 |---|---|
 | `quicknes.cpp` | The app: window, palette, pad, sound, pacing, settings, battery RAM. |
 | `hirav/frame_clock.hpp` | Exactly 800 samples a frame (below). Shared with the host reference. |
-| `hirav/compat.cpp` | The C library bits the core calls that libu does not have (`strlen`, `strchr`, `toupper`, a silent `fprintf`, 64-bit division). |
+| `hirav/compat.cpp` | The C library bits the core calls that libu does not have (`strlen`, `strchr`, `toupper`, a silent `fprintf`). 64-bit division is `user/div64.cpp`, as every program's. |
 | `host/qnhost.cpp` | The same core on the host, set up as the app sets it up: the reference `emu/tests/quicknes.sh` holds the app to. |
 | `roms/` | Your ROMs for testing. Ignored by git; never commit them. |
 
