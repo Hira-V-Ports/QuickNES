@@ -124,14 +124,14 @@ go of every button.
 ## Settings: `/sd/config/QuickNES/app.cfg` over `app.base.cfg`
 
 ```
-rom = /sd/roms/          where a bare ROM name is looked for; one line a folder, in order
-rom = /net/roms/
+rom = /sd/roms/nes/      where a bare ROM name is looked for; one line a folder, in order
+rom = /net/roms/nes/
 saves = /sd/saves/       where battery RAM goes, GAME.sav (made if missing); unset: beside the ROM
 default-rom = LAST       no ROM given: LAST (state.cfg's `last`), or a ROM path or name
 ```
 
 With no `rom` line in either file (a card the base has not reached yet),
-`/sd/roms/` then `/net/roms/` are used.
+`/sd/roms/nes/` then `/net/roms/nes/` are used.
 
 ## Tests
 

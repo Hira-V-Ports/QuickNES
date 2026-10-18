@@ -11,7 +11,7 @@
 //
 // THE SETTINGS, /sd/config/QuickNES/app.cfg over app.base.cfg (ucfg):
 //
-//   rom = /sd/roms/          where a bare name is looked for; one line a folder, in order
+//   rom = /sd/roms/nes/      where a bare name is looked for; one line a folder, in order
 //   saves = /sd/saves/       where battery RAM goes (made if missing); unset: beside the ROM
 //   default-rom = LAST       started with no ROM: LAST, the last one that loaded
 //                            (state.cfg's `last`), or a ROM, looked up as an argument is
@@ -492,8 +492,8 @@ void join(char* d, u32 cap, const char* dir, const char* name, const char* ext =
 
 // The ROM `arg` names: a path as given, or a bare name (NAME or NAME.nes) in
 // each `rom` folder of the settings in turn (with none -- a card the base
-// settings have not reached -- /sd/roms/ then /net/roms/, as the base has
-// them). Its path into `path`.
+// settings have not reached -- /sd/roms/nes/ then /net/roms/nes/, as the base
+// has them). Its path into `path`.
 u8* load_rom(const char* arg, char* path, u32* size) {
     if (has_slash(arg)) { cat(path, kPath, arg); return slurp(path, size); }
     u8* found = nullptr;
@@ -503,7 +503,7 @@ u8* load_rom(const char* arg, char* path, u32* size) {
         found = slurp(path, size);
         if (!found && !ends_with(arg, ".nes")) { join(path, kPath, dir, arg, ".nes"); found = slurp(path, size); }
     };
-    if (g_config.each("rom", look) == 0) { look("/sd/roms/", 0); look("/net/roms/", 0); }
+    if (g_config.each("rom", look) == 0) { look("/sd/roms/nes/", 0); look("/net/roms/nes/", 0); }
     if (!found) { cat(path, kPath, arg); found = slurp(path, size); }
     return found;
 }
@@ -625,12 +625,15 @@ bool open_window(const char* rom, const ucfg::State& state) {
     g_pal = reinterpret_cast<u32*>(uintptr_t(req.palette));
     for (u32 i = 0; i < kFixed; ++i) g_pal[i] = 0xFF000000u;        // the regions: given as frames need them
     for (u32 i = 0; i < 64; ++i) g_pal[kFixed + i] = rgba(Nes_Emu::nes_colors[i]);
-    // Its title: the game's file name, without the folder or ".nes".
+    // Its title: "QuickNES - smb" for smb.nes -- the game's file name, without
+    // the folder or ".nes" -- or just "QuickNES" with no name.
     const char* name = rom;
     for (const char* s = rom; *s; ++s) if (*s == '/') name = s + 1;
     char title[usys::kTitleMax];
     u32 n = 0;
+    for (const char* s = "QuickNES"; *s && n + 1 < sizeof title; ++s) title[n++] = *s;
     const u32 end = ends_with(name, ".nes") ? u::strlen(name) - 4 : u::strlen(name);
+    if (end) for (const char* s = " - "; *s && n + 1 < sizeof title; ++s) title[n++] = *s;
     for (u32 i = 0; i < end && n + 1 < sizeof title; ++i) title[n++] = name[i];
     title[n] = 0;
     wm_title(g_win, ustr(title, n));
