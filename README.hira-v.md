@@ -153,9 +153,10 @@ rounding) against the host, and shows every NES frame exactly once.
   lookup, so the region palette above replaced it instead: the copy is 3.8×
   cheaper and the app a third cheaper, from 5.6% to 3.8% of the 800 MHz A25 in
   instructions. The one P-ext fit, saturating the sound samples (`sclip32`),
-  would save about 1%. Left: libu's byte-loop `memset`/`memcpy` (~3–4% here,
-  but a system-wide choice) and the ILM for the interpreter loop, if the board
-  shows fetch stalls.
+  would save about 1%. libu's `memset`/`memcpy` are now word at a time
+  (`payload/memword.hpp`, shared with the kernel): `memset` 8.9× fewer
+  instructions here, the app 3.64%. Left: the ILM for the interpreter loop, if
+  the board shows fetch stalls.
 - The board itself: speed, and the pacing against real window-manager timing.
 - Player 2, save states, and scaling (2×, 3×, 4×; for now the picture is always 1:1).
 - Accuracy is QuickNES's: blargg's `apu_test` fails test 4 (frame IRQ timing).
