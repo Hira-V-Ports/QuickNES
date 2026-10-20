@@ -2,6 +2,8 @@
 //
 //   QuickNES GAME.nes            (the terminal: a word that is a program runs it)
 //   launch QuickNES GAME.nes
+//   QuickNES --3x GAME.nes       the picture 1 to 4 times as big (--1x .. --4x;
+//                                2x if not given), cut to what the screen holds
 //
 // THE CORE is blargg's Nes_Emu as libretro keeps it (QuickNES/nes_emu/,
 // QuickNES/README.hira-v.md); this file is its frontend, in the place
@@ -90,6 +92,7 @@
 // was not ready for (dropped pictures), audio underruns, and the time one
 // frame's emulation and copy take.
 #include "libu.hpp"
+#include "magnify.hpp"
 #include "ucfg.hpp"
 #include "Nes_Emu.h"
 #include "Nes_Buffer.h"
@@ -595,24 +598,27 @@ void sav_final() {
 // ---------------------------------------------------------------------------
 //  Setting up
 // ---------------------------------------------------------------------------
-bool open_window(const char* rom, const ucfg::State& state) {
+bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
     usys::WmCreate req{};
+    usys::WmGeometry geo{};
+    const bool have_geo = wm_geometry(-1, &geo) == 0;
+    // 2x unless --1x .. --4x, cut to what the screen holds (user/magnify.hpp)
+    const u32 mag = magnify::choose(args, kW, kH, 2, have_geo ? &geo : nullptr);
     req.w = kW; req.h = kH;
     req.bg = 0xFF000000u;
-    req.flags = usys::WM_INDEXED8 | usys::WM_FRAME_EVENTS;
+    req.flags = usys::WM_INDEXED8 | usys::WM_FRAME_EVENTS | magnify::flag(mag);
     req.buffers = kBuffers;
-    usys::WmGeometry geo{};
-    if (wm_geometry(-1, &geo) == 0) {
+    if (have_geo) {
         // Where it was (state.cfg), fitted to this screen; the first time, centred.
-        // Always 1:1, so never a saved size.
-        ui::fit::Place p{-1, -1, i32(kW), i32(kH)};
+        // Always the picture's size (magnified), so never a saved size.
+        ui::fit::Place p{-1, -1, i32(kW * mag), i32(kH * mag)};      // the window: magnified
         state.get("main.x", p.x); state.get("main.y", p.y);
         if (p.x < 0 && p.y < 0) {
             p.x = (geo.screen_w - (p.w + geo.left + geo.right)) / 2;
             p.y = (geo.screen_h - (p.h + geo.top + geo.bottom)) / 2;
         }
         p = ui::fit::window(p, ui::fit::Screen{geo.screen_w, geo.screen_h, geo.left, geo.top, geo.right, geo.bottom});
-        req.x = p.x; req.y = p.y; req.w = u32(p.w); req.h = u32(p.h);
+        req.x = p.x; req.y = p.y;                                    // the canvas stays kW x kH
     } else {
         req.flags |= usys::WM_PLACE_AUTO;
     }
@@ -680,7 +686,7 @@ int umain(const Args& args) {
     g_config = ucfg::load_cfg(args);
     ucfg::State* state = new ucfg::State(args);
     char arg[kPath] = {};
-    if (args.count() > 1) args[1].copy_to(arg, kPath - 1);
+    if (const u32 i = magnify::plain(args)) args[i].copy_to(arg, kPath - 1);
     if (!arg[0]) {                                    // no ROM given: default-rom
         char d[kPath] = {};
         g_config.get("default-rom", d, sizeof d);
@@ -728,7 +734,7 @@ int umain(const Args& args) {
     // minus this is an address in user/quicknes.elf (emu/tools/emu-profile).
     Line().s("quicknes: image at ").x(u32(uintptr_t(__image_start))).out();
 
-    if (!open_window(path, *state)) return 1;
+    if (!open_window(path, *state, args)) return 1;
     if (!open_sound()) { wm_destroy(g_win); return 1; }
 
     // A NES frame for each display frame (WM_EV_FRAME); the newest picture
