@@ -69,7 +69,7 @@
 // and a pass that takes two frames at once, which the emulator's does, makes
 // two pictures in one display frame and none in the next.)
 //
-// THE PAD (player 1), from the keyboard, by key position (Set-2 code, so it is
+// THE PAD (player 1), from the keyboard, by key position (USB usage, so it is
 // the same keys on any layout):
 //
 //   arrows       the D-pad          X  A          Z  B
@@ -366,8 +366,7 @@ void show_pending() {
 // ---------------------------------------------------------------------------
 //  Keys
 // ---------------------------------------------------------------------------
-// Set-2 codes (hid_input.hpp KeyEvent): where the key is, whatever it types.
-constexpr u32 kSet2X = 0x22, kSet2Z = 0x1A, kSet2P = 0x4D, kSet2Space = 0x29;
+// By position (USB usages, usys::HID_KEY_*): where the key is, whatever it types.
 
 u32 button_of(const usys::WmEvent& e) {
     switch (e.x) {
@@ -378,10 +377,10 @@ u32 button_of(const usys::WmEvent& e) {
     case usys::KEY_ENTER:       return JOY_START;
     case usys::KEY_RSHIFT:      return JOY_SELECT;
     }
-    switch (e.a & 0x1FFu) {
-    case kSet2X:      return JOY_A;
-    case kSet2Z:      return JOY_B;
-    case kSet2Space:  return JOY_SELECT;
+    switch (usys::key_usage(e.a)) {
+    case usys::HID_KEY_X:     return JOY_A;
+    case usys::HID_KEY_Z:     return JOY_B;
+    case usys::HID_KEY_SPACE: return JOY_SELECT;
     }
     return 0;
 }
@@ -393,7 +392,7 @@ void key(const usys::WmEvent& e) {
         return;
     }
     if (!down || (e.y & usys::KEY_REPEAT)) return;
-    if (e.x == usys::KEY_PAUSE || (e.x == 0 && (e.a & 0x1FFu) == kSet2P)) {
+    if (e.x == usys::KEY_PAUSE || (e.x == 0 && usys::key_usage(e.a) == usys::HID_KEY_P)) {
         g_paused = !g_paused;
         Line().s("quicknes: ").s(g_paused ? "paused" : "running").out();
     } else if (e.x == usys::KEY_F1) {
