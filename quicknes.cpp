@@ -656,7 +656,7 @@ bool open_sound() {
     if (!g_samples || !g_abuf) return false;
     g_abuf->h = usys::AudioRing{};
     usys::AudioOpen ao{};
-    ao.ring = u32(uintptr_t(g_abuf));
+    ao.ring = uintptr_t(g_abuf);
     ao.samples = kRing;
     ao.channels = 1;
     ao.volume = usys::AUDIO_UNITY;
