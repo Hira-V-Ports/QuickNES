@@ -1,0 +1,23 @@
+# QuickNES.app: a NES pad -- grey body, black D-pad, Select/Start, red A and B
+G = #c8c8cc
+E = #8a8a90
+K = #1c1c20
+D = #3a3a40
+R = #d02828
+16:
+................
+................
+................
+................
+EEEEEEEEEEEEEEEE
+EGGGGGGGGGGGGGGE
+EGGKGGGGGGGGGGGE
+EGKKKGDDGGGGGGGE
+EKKKKKGGGGRRGRRE
+EGKKKGDDGGRRGRRE
+EGGKGGGGGGGGGGGE
+EGGGGGGGGGGGGGGE
+EEEEEEEEEEEEEEEE
+................
+................
+................

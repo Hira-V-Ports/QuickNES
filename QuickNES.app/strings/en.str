@@ -1,0 +1,4 @@
+# QuickNES.app's words, in English. The window shows only the game; its title
+# is "QuickNES - " and the ROM's name.
+info.name        = QuickNES
+info.description = A Nintendo Entertainment System: QuickNES.app GAME.nes.

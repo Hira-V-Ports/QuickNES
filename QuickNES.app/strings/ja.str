@@ -1,0 +1,3 @@
+# QuickNES.app の言葉、日本語。ウィンドウはゲームの画面だけ、題は ROM の名前。
+info.name        = QuickNES
+info.description = ファミコンのエミュレーター：QuickNES.app ゲーム.nes
