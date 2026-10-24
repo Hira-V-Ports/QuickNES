@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <string>
 #include "Nes_Emu.h"
 #include "Nes_Buffer.h"
 #include "Data_Reader.h"
