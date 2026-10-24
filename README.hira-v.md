@@ -55,7 +55,7 @@ Built by `payload/Makefile` (QUICKNES): the core into
 `QuickNES/obj/libquicknes.a`, compiled against newlib's headers but with no
 newlib linked. The app is a dynamic program (the core has vtables), and the
 bundle is `user/QuickNES.app` / `user/zar/QuickNES.app`. Its base settings
-are `payload/sd/config/QuickNES/app.base.cfg`.
+are `software/disk/config/QuickNES/app.base.cfg`.
 
 ## How it runs
 
