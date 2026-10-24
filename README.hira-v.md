@@ -51,7 +51,7 @@ the YM2413 tables.
 | `host/qnhost.cpp` | The same core on the host, set up as the app sets it up: the reference `emu/tests/quicknes.sh` holds the app to. |
 | `roms/` | Your ROMs for testing. Ignored by git; never commit them. |
 
-Built by `payload/Makefile` (QUICKNES): the core into
+Built by `software/Makefile` (QUICKNES): the core into
 `QuickNES/obj/libquicknes.a`, compiled against newlib's headers but with no
 newlib linked. The app is a dynamic program (the core has vtables), and the
 bundle is `user/QuickNES.app` / `user/zar/QuickNES.app`. Its base settings
