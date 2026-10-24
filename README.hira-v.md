@@ -154,7 +154,7 @@ rounding) against the host, and shows every NES frame exactly once.
   cheaper and the app a third cheaper, from 5.6% to 3.8% of the 800 MHz A25 in
   instructions. The one P-ext fit, saturating the sound samples (`sclip32`),
   would save about 1%. libu's `memset`/`memcpy` are now word at a time
-  (`payload/memword.hpp`, shared with the kernel): `memset` 8.9× fewer
+  (`software/include/memword.hpp`, shared with the kernel): `memset` 8.9× fewer
   instructions here, the app 3.64%. Left: the ILM for the interpreter loop, if
   the board shows fetch stalls.
 - The board itself: speed, and the pacing against real window-manager timing.
