@@ -13,10 +13,10 @@
 //
 // THE SETTINGS, /sd/config/QuickNES/app.cfg over app.base.cfg (ucfg):
 //
-//   rom = /sd/roms/nes/      where a bare name is looked for; one line a folder, in order
-//   saves = /sd/saves/       where battery RAM goes (made if missing); unset: beside the ROM
-//   default-rom = LAST       started with no ROM: LAST, the last one that loaded
-//                            (state.cfg's `last`), or a ROM, looked up as an argument is
+//   rom = /sd/data/assets/nes/    where a bare name is looked for; one line a folder, in order
+//   saves = /sd/data/saves/nes/   where battery RAM goes (made if missing); unset: beside the ROM
+//   default-rom = LAST            started with no ROM: LAST, the last one that loaded
+//                                 (state.cfg's `last`), or a ROM, looked up as an argument is
 //
 // THE PICTURE. The core renders 256 x 240 one byte a pixel, each byte an index
 // into the frame's palette (frame().palette: up to 256 entries, each a NES
@@ -494,7 +494,7 @@ void join(char* d, u32 cap, const char* dir, const char* name, const char* ext =
 
 // The ROM `arg` names: a path as given, or a bare name (NAME or NAME.nes) in
 // each `rom` folder of the settings in turn (with none -- a card the base
-// settings have not reached -- /sd/roms/nes/ then /net/roms/nes/, as the base
+// settings have not reached -- /net/data/assets/nes/ then /sd/data/assets/nes/, as the base
 // has them). Its path into `path`.
 u8* load_rom(const char* arg, char* path, u32* size) {
     if (has_slash(arg)) { cat(path, kPath, arg); return slurp(path, size); }
@@ -505,7 +505,7 @@ u8* load_rom(const char* arg, char* path, u32* size) {
         found = slurp(path, size);
         if (!found && !ends_with(arg, ".nes")) { join(path, kPath, dir, arg, ".nes"); found = slurp(path, size); }
     };
-    if (g_config.each("rom", look) == 0) { look("/sd/roms/nes/", 0); look("/net/roms/nes/", 0); }
+    if (g_config.each("rom", look) == 0) { look("/net/data/assets/nes/", 0); look("/sd/data/assets/nes/", 0); }
     if (!found) { cat(path, kPath, arg); found = slurp(path, size); }
     return found;
 }
@@ -601,7 +601,7 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
     usys::WmCreate req{};
     usys::WmGeometry geo{};
     const bool have_geo = wm_geometry(-1, &geo) == 0;
-    // 2x unless --1x .. --4x, cut to what the screen holds (user/magnify.hpp)
+    // 2x unless --1x .. --4x, cut to what the screen holds (apps/common/magnify.hpp)
     const u32 mag = magnify::choose(args, kW, kH, 2, have_geo ? &geo : nullptr);
     req.w = kW; req.h = kH;
     req.bg = 0xFF000000u;
