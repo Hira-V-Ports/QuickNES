@@ -7,12 +7,23 @@ core as libretro maintains it, with a Hira-V frontend.
 QuickNES GAME.nes          (the terminal: a word that is a program runs it)
 launch QuickNES GAME.nes
 QuickNES                   (no ROM: default-rom, normally the last one played)
+QuickNES --3x GAME.nes     (the picture 1 to 4 times as big: --1x .. --4x; 2x if not given)
 ```
 
 A ROM argument may be a path; a relative one is made absolute by the shell
 against its current folder, since a program has no current folder of its own.
 It may also be a bare name (`smb`, `smb.nes`), looked up in the settings' `rom`
 folders.
+
+## Status
+
+Built for both machines (`DYN_APPS` in `software/Makefile`):
+- **the Tang** (A25, RV32): in the emulator, pixel-exact and sample-exact against the host
+  reference (below). Run on the board (2026-10-23, beside Navigator, `1d4ac01`); its speed
+  there is not measured.
+- **the Blackhole** (X280, RV64): Super Mario Bros. played at 60 fps with its music
+  (2026-10-23, `hw_platform/blackhole/docs/Porting.md` §14). The core reads unaligned fields,
+  which the X280 traps; the kernel emulates those accesses (`arch/misaligned.hpp`).
 
 ## Where it came from
 
@@ -47,15 +58,17 @@ the YM2413 tables.
 |---|---|
 | `quicknes.cpp` | The app: window, palette, pad, sound, pacing, settings, battery RAM. |
 | `hirav/frame_clock.hpp` | Exactly 800 samples a frame (below). Shared with the host reference. |
-| `hirav/compat.cpp` | The C library bits the core calls that libu does not have (`strlen`, `strchr`, `toupper`, a silent `fprintf`). 64-bit division is `user/div64.cpp`, as every program's. |
+| `hirav/compat.cpp` | The C library bits the core calls that libu does not have (`strlen`, `strchr`, `toupper`, a silent `fprintf`). 64-bit division is libu's `software/lib/libu/div64.cpp`, as every program's. |
 | `host/qnhost.cpp` | The same core on the host, set up as the app sets it up: the reference `emu/tests/quicknes.sh` holds the app to. |
-| `roms/` | Your ROMs for testing. Ignored by git; never commit them. |
+| `roms/` | Your ROMs for `emu/tests/quicknes.sh` (make it yourself). Ignored by git; never commit them. |
 
 Built by `software/Makefile` (QUICKNES): the core into
-`QuickNES/obj/libquicknes.a`, compiled against newlib's headers but with no
-newlib linked. The app is a dynamic program (the core has vtables), and the
-bundle is `user/QuickNES.app` / `user/zar/QuickNES.app`. Its base settings
-are `software/disk/config/QuickNES/app.base.cfg`.
+`software/build_out/<config>/ports/QuickNES/libquicknes.a`, compiled against
+newlib's headers but with no newlib linked. The app is a dynamic program (the
+core has vtables). The bundle's skeleton is `QuickNES.app/` here; the built
+bundle is `build_out/<config>/ports/QuickNES/QuickNES.app`, and its zar form
+`build_out/<config>/apps/packed/QuickNES.app`. Its base settings are
+`software/disk/config/QuickNES/app.base.cfg`.
 
 ## How it runs
 
@@ -79,11 +92,12 @@ palette changes mid-frame has several blocks and is translated pixel by pixel
 into the fixed colours. That is exact unless it also uses emphasis; the close
 report counts such frames.
 
-**The window** opens at 256×240, pixel for pixel, where it was last
-(`state.cfg`'s `main.x`/`main.y`, fitted to the screen). The window manager lets
-any window be resized; this one keeps the picture 1:1, centred on black in a
-bigger window and showing its middle in a smaller one. Scaling (2×, 3×, 4×) is
-planned for later.
+**The window** opens where it was last (`state.cfg`'s `main.x`/`main.y`, fitted
+to the screen), the picture magnified by the window manager (`WM_MAGNIFY`): 2×
+by default, `--1x`..`--4x` to choose, cut to what the screen holds
+(`software/apps/common/magnify.hpp`). The canvas stays 256×240. The window
+manager lets any window be resized; this one keeps the picture at its size,
+centred on black in a bigger window and showing its middle in a smaller one.
 
 **Sixty frames a second, exactly.** The display runs at 60.000 Hz, and the
 audio service takes exactly 800 samples (48 kHz) per display frame, since the
@@ -105,15 +119,8 @@ frame counter, so a coalesced event still counts every frame. Each frame due is
 one NES frame. Its picture goes into a buffer the window manager has handed
 back (`WM_EV_SHOWN`). The sound ring starts 3 frames ahead (silence) and stays
 there. Its level is only a guard (a frame more under 1 frame, one fewer over
-5), reported on closing; it should never act.
-
-Two pacing designs that **do not** work, both measured:
-- **Emulating whenever the ring runs low.** The pictures then follow the audio
-  service's passes; a pass that takes two frames at once gives two pictures in
-  one display frame and none in the next.
-- **Waking on the audio pass.** The window manager has not yet said what went on
-  screen that frame, so three buffers look one short: every fourth picture was
-  dropped and one shown twice.
+5), reported on closing; it should never act. (Two other pacing designs were
+measured and do not work: [History](#history).)
 
 **Keys** (player 1, by key position, so any layout works): arrows = D-pad,
 X = A, Z = B, Enter = Start, Right Shift or Space = Select, P or Pause = pause,
@@ -124,12 +131,15 @@ go of every button.
 ## Settings: `/sd/config/QuickNES/app.cfg` over `app.base.cfg`
 
 ```
-rom = /sd/roms/nes/      where a bare ROM name is looked for; one line a folder, in order
-rom = /net/roms/nes/
-saves = /sd/saves/       where battery RAM goes, GAME.sav (made if missing); unset: beside the ROM
-default-rom = LAST       no ROM given: LAST (state.cfg's `last`), or a ROM path or name
+rom = /net/data/assets/nes/   where a bare ROM name is looked for; one line a folder, in order
+rom = /sd/data/assets/nes/
+saves = /sd/data/saves/nes/   where battery RAM goes, GAME.sav (made if missing); unset: beside the ROM
+default-rom = LAST            no ROM given: LAST (state.cfg's `last`), or a ROM path or name
 ```
 
+NES games are cartridges, so they are assets (`/sd/data/assets/nes/`), not
+machine ROMs (`1e5df5f`, `635c7d8`, 2026-10-24). On a PC build, `make disk`
+stages `software/disk/data/` (links to `~/Hira-V_assets`) as `/sd/data/`.
 With no `rom` line in either file (a card the base has not reached yet),
 `/sd/roms/nes/` then `/net/roms/nes/` are used.
 
@@ -146,17 +156,31 @@ rounding) against the host, and shows every NES frame exactly once.
 
 ## Not yet
 
-- **Andes DSP: measured, and not worth it.** Profiled with `rv32emu --profile`
-  and `emu/tools/emu-profile` (SMB gameplay), the app's instructions go to the
-  6502 interpreter (branchy, no SIMD), the PPU's tile loop (already four pixels
-  per word) and the copy. P-ext has no gather for the old per-pixel palette
-  lookup, so the region palette above replaced it instead: the copy is 3.8×
-  cheaper and the app a third cheaper, from 5.6% to 3.8% of the 800 MHz A25 in
-  instructions. The one P-ext fit, saturating the sound samples (`sclip32`),
-  would save about 1%. libu's `memset`/`memcpy` are now word at a time
-  (`software/include/memword.hpp`, shared with the kernel): `memset` 8.9× fewer
-  instructions here, the app 3.64%. Left: the ILM for the interpreter loop, if
-  the board shows fetch stalls.
-- The board itself: speed, and the pacing against real window-manager timing.
-- Player 2, save states, and scaling (2×, 3×, 4×; for now the picture is always 1:1).
+- The Tang board: speed, and the pacing against real window-manager timing.
+- Player 2 and save states.
 - Accuracy is QuickNES's: blargg's `apu_test` fails test 4 (frame IRQ timing).
+
+## History
+
+**Pacing designs that do not work** (2026-10-17), both measured:
+- **Emulating whenever the ring runs low.** The pictures then follow the audio
+  service's passes; a pass that takes two frames at once gives two pictures in
+  one display frame and none in the next.
+- **Waking on the audio pass.** The window manager has not yet said what went on
+  screen that frame, so three buffers look one short: every fourth picture was
+  dropped and one shown twice.
+
+**Scaling** (2026-10-20, `a136aad`): the window used to open 1:1 at 256×240,
+with 2×–4× planned; the window manager's magnify now does it.
+
+**Andes DSP: measured, and not worth it** (2026-10-17). Profiled with `rv32emu --profile`
+and `emu/tools/emu-profile` (SMB gameplay), the app's instructions go to the
+6502 interpreter (branchy, no SIMD), the PPU's tile loop (already four pixels
+per word) and the copy. P-ext has no gather for the old per-pixel palette
+lookup, so the region palette above replaced it instead: the copy is 3.8×
+cheaper and the app a third cheaper, from 5.6% to 3.8% of the 800 MHz A25 in
+instructions. The one P-ext fit, saturating the sound samples (`sclip32`),
+would save about 1%. libu's `memset`/`memcpy` are now word at a time
+(`software/include/memword.hpp`, shared with the kernel): `memset` 8.9× fewer
+instructions here, the app 3.64%. Left: the ILM for the interpreter loop, if
+the board shows fetch stalls.
