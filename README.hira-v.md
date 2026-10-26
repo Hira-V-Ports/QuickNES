@@ -17,13 +17,14 @@ folders.
 
 ## Status
 
-Built for both machines (`DYN_APPS` in `software/Makefile`):
+Built for both machines (`DYN_APPS` in `software/Makefile`), and tested working on both
+(2026-10-26):
 - **the Tang** (A25, RV32): in the emulator, pixel-exact and sample-exact against the host
   reference (below). Run on the board (2026-10-23, beside Navigator, `1d4ac01`); its speed
   there is not measured.
 - **the Blackhole** (X280, RV64): Super Mario Bros. played at 60 fps with its music
   (2026-10-23, `hw_platform/blackhole/docs/Porting.md` §14). The core reads unaligned fields,
-  which the X280 traps; the kernel emulates those accesses (`arch/misaligned.hpp`).
+  which the X280 traps; the kernel emulates those accesses (`software/system/arch/misaligned.hpp`).
 
 ## Where it came from
 
@@ -141,7 +142,7 @@ NES games are cartridges, so they are assets (`/sd/data/assets/nes/`), not
 machine ROMs (`1e5df5f`, `635c7d8`, 2026-10-24). On a PC build, `make disk`
 stages `software/disk/data/` (links to `~/Hira-V_assets`) as `/sd/data/`.
 With no `rom` line in either file (a card the base has not reached yet),
-`/sd/roms/nes/` then `/net/roms/nes/` are used.
+`/net/data/assets/nes/` then `/sd/data/assets/nes/` are used.
 
 ## Tests
 
