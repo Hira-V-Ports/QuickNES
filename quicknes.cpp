@@ -21,7 +21,7 @@
 // THE PICTURE. The core renders 256 x 240 one byte a pixel, each byte an index
 // into the frame's palette (frame().palette: up to 256 entries, each a NES
 // colour code, 0..511 -- 64 colours under 8 emphasis modes). The window is
-// WM_INDEXED8 with three buffers, so the GPU does the colour lookup and the
+// WM_INDEXED8 with four buffers, so the GPU does the colour lookup and the
 // CPU only moves bytes. It opens at 256 x 240, pixel for pixel, where it was
 // last (state.cfg's main.x/.y, fitted to the screen). THE PICTURE IS A CANVAS
 // VIEW (usys wm_view_canvas): a 256 x 240 texture the core's frames are copied
@@ -36,7 +36,7 @@
 // quarter or over four times. --size=WxH or --size=I:O opens at that size instead of the last
 // one (state.cfg main.w/.h). All of it apps/common/picture.hpp.
 //
-// The window's palette is ONE for all three buffers, and is live: a change
+// The window's palette is ONE for all four buffers, and is live: a change
 // shows at once, on the buffer already on screen as much as on the one just
 // presented. So an entry a picture waiting or on screen uses never changes. It
 // is three REGIONS of 64 (entries 0..191), each the colours of one frame's
@@ -45,8 +45,9 @@
 // 0..63 (the core adds a block only for a palette change in the middle of a
 // frame; none in a minute of play of SMB 1-3) -- and then takes the region that
 // already holds its colours (a game's palette is still most of the time: no
-// write at all), or else a region no picture waiting or on screen uses (at
-// most two are: there is always one), and its pixels are copied with the
+// write at all), or else a region no picture waiting or on screen uses (two
+// are, a frame a display frame: there is one; a third waits only after a late
+// frame, and then a frame may find none and take the fixed colours), and its pixels are copied with the
 // region's start ADDED, four a word -- 63 + 128 cannot carry into the next
 // byte. A frame of several blocks is translated a pixel at a time into the
 // fixed colours: exact, unless it also uses emphasis (counted in the report:
@@ -125,7 +126,7 @@ using i16 = int16_t;
 
 constexpr u32 kW = Nes_Emu::image_width, kH = Nes_Emu::image_height;
 constexpr long kRate  = FrameClock<Nes_Buffer>::kRate;
-constexpr u32 kBuffers = 3;
+constexpr u32 kBuffers = 4;                // on screen, taken, waiting, and one drawn: one always free
 constexpr u32 kLead = 3;                  // frames of sound ahead of the mixer, put there at open
 constexpr u32 kLow = 1, kHigh = 5;        // the guard: past these, a frame more or less
 constexpr u32 kCatchUpMax = 4;            // NES frames run at one wake, at most
@@ -170,7 +171,8 @@ u8*  g_pixels = nullptr;                   // the core's frame buffer
 constexpr u32 kRegions = 3, kFixed = 64 * kRegions;   // the fixed colours' first entry
 struct Region { i16 code[64]; bool set = false; };
 Region g_region[kRegions];
-i32  g_region_of[kBuffers] = { -1, -1, -1 };   // -1: the fixed colours
+static_assert(kBuffers == 4, "g_region_of's initialiser");
+i32  g_region_of[kBuffers] = { -1, -1, -1, -1 };   // -1: the fixed colours
 u32  g_frame = 0;
 bool g_pending = false;                    // the core's last frame is not yet presented
 
@@ -202,8 +204,8 @@ bool region_free(u32 r) {
 }
 
 // The region for a frame of one palette block: the one holding its colours, or
-// a free one given them. -1 if the frame has several blocks (or, which cannot
-// happen with three buffers, no region is free).
+// a free one given them. -1 if the frame has several blocks (or, after a late
+// frame left three pictures waiting or on screen, no region is free).
 i32 region_for(const Nes_Emu::frame_t& f) {
     if (f.palette_size != 64) return -1;
     const short* pal = f.palette + f.palette_begin;
@@ -294,10 +296,9 @@ bool busy(u32 b) {
     return false;
 }
 
-// A buffer to draw into: not on screen, not waiting to be, and room in the
-// queue for its present. kBuffers if none.
+// A buffer to draw into: not on screen, not waiting to be. kBuffers if none -- which
+// cannot be: a present replaces the one waiting (present()), so at most three are.
 u32 free_buffer() {
-    if (g_queued >= kBuffers - 1) return kBuffers;
     u32 b = 0;
     while (b < kBuffers && busy(b)) ++b;
     return b;
@@ -312,8 +313,22 @@ void on_shown(u32 b) {
     g_shown = i32(b);
 }
 
+// Presented as the LATEST: it replaces a picture still waiting (never seen: that buffer is
+// ours again, the picture counted dropped), so a frame late or a burst of them shows the
+// newest picture, not one older -- the least latency.
+i32 present_latest(u32 b) {
+    const i32 dropped = wm_present(g_win, b | usys::WM_PRESENT_LATEST, g_canvas_id);
+    if (dropped <= 0) return dropped;
+    u32 k = 0;
+    for (u32 j = 0; j < g_queued; ++j)
+        if (!(u32(dropped) & (1u << g_queue[j]))) g_queue[k++] = g_queue[j];
+    g_drops += g_queued - k;
+    g_queued = k;
+    return 0;
+}
+
 void present(u32 b, i32 region) {
-    if (wm_present(g_win, b, g_canvas_id) < 0) { ++g_drops; return; }
+    if (present_latest(b) < 0) { ++g_drops; return; }
     g_region_of[b] = region;
     g_queue[g_queued++] = b;
 }
@@ -602,7 +617,7 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
     if (!g_pic.open(req, kW, kH, state, args, "quicknes")) return false;
     g_win = g_pic.win;
     // The picture: a canvas view filling the client area -- a 256 x 240 texture, 8-bit through the
-    // window's palette, three buffers, box-filtered.
+    // window's palette, four buffers, box-filtered.
     usys::WmCanvas cq{};
     cq.w = kW; cq.h = kH; cq.flags = usys::WM_INDEXED8; cq.buffers = kBuffers;
     if (!g_pic.canvas(cq, "quicknes")) return false;
