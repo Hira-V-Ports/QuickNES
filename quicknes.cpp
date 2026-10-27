@@ -539,8 +539,16 @@ void sav_path(const char* rom) {
     for (u32 i = away ? slash : 0; i < dot && k + 1 < kPath; ++i) base[k++] = rom[i];
     base[k] = 0;
     if (!away) { cat(g_sav, sizeof g_sav, base, ".sav"); return; }
-    usys::Stat st{};
-    if (stat(ustr(saves), &st) < 0) mkdir(ustr(saves));
+    // The folder, and each one above it that is not there yet (/sd/data/saves/nes/ on a new card).
+    for (u32 i = 1; saves[i - 1]; ++i) {
+        if (saves[i] != '/' && saves[i] != 0) continue;
+        const char c = saves[i];
+        saves[i] = 0;
+        usys::Stat st{};
+        if (stat(ustr(saves), &st) < 0) mkdir(ustr(saves));
+        saves[i] = c;
+        if (!c) break;
+    }
     join(g_sav, sizeof g_sav, saves, base, ".sav");
 }
 
