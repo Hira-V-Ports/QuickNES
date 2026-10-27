@@ -32,7 +32,7 @@
 // window's filler -- top and bottom, or left and right); let go, the window
 // shrinks round the picture exactly, its frame moved so the picture stays where
 // it is. Ctrl+F11 / Ctrl+F12: the next whole size down / up (1/4, 1/2, 1, 2, 3,
-// 4 times), as the screen holds it.
+// 4 times), as wide as the screen holds (taller may be: shown from the top).
 //
 // The window's palette is ONE for all three buffers, and is live: a change
 // shows at once, on the buffer already on screen as much as on the one just
@@ -441,17 +441,18 @@ void resized(const usys::WmEvent& e) {
         wm_resize(g_win, u32(w), u32(h), wm_at(x + g_vx, y + g_vy));
     }
 }
-// Ctrl+F11 / Ctrl+F12: the next whole size down / up -- RENDER alone draws it -- that the screen
-// holds; the window round it, the picture's top-left where it was.
+// Ctrl+F11 / Ctrl+F12: the next whole size down / up -- RENDER alone draws it -- as wide as the
+// screen holds (taller may be: the window manager then shows what it can, from the top); the
+// window round it, the picture's top-left where it was unless that puts it off the screen.
 void step(bool up) {
     static constexpr u8 kNum[] = { 1, 1, 1, 2, 3, 4 }, kDen[] = { 4, 2, 1, 1, 1, 1 };
     usys::WmGeometry geo{};
     wm_geometry(-1, &geo);
-    const i32 most_w = geo.screen_w - geo.left - geo.right, most_h = geo.screen_h - geo.top - geo.bottom;
+    const i32 most_w = geo.screen_w - geo.left - geo.right;
     i32 pick = -1;
     for (i32 k = 0; k < 6; ++k) {
-        const i32 w = i32(kW * kNum[k] / kDen[k]), h = i32(kH * kNum[k] / kDen[k]);
-        if (w > most_w || h > most_h) continue;
+        const i32 w = i32(kW * kNum[k] / kDen[k]);
+        if (w > most_w) continue;
         if (up ? w > g_vw && pick < 0 : w < g_vw) pick = k;   // up: the first bigger; down: the last smaller
     }
     if (pick < 0) return;
