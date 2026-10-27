@@ -23,9 +23,16 @@
 // colour code, 0..511 -- 64 colours under 8 emphasis modes). The window is
 // WM_INDEXED8 with three buffers, so the GPU does the colour lookup and the
 // CPU only moves bytes. It opens at 256 x 240, pixel for pixel, where it was
-// last (state.cfg's main.x/.y, fitted to the screen). The window manager lets
-// any window be resized; this one has the picture drawn at the largest whole
-// scale (1..4) that fits it (magnify.hpp) -- the canvas, 256 x 240, untouched.
+// last (state.cfg's main.x/.y, fitted to the screen). THE PICTURE IS A CANVAS
+// VIEW (usys wm_view_canvas): a 256 x 240 texture the core's frames are copied
+// into, drawn by the window manager at the view's size -- box-filtered, so at a
+// whole ratio it is RENDER's magnify or minify alone, and between them sharp
+// pixels with soft edges. The window may be dragged to any size: as it is, the
+// picture is fitted in it, centred, its proportions kept (black bars -- the
+// window's filler -- top and bottom, or left and right); let go, the window
+// shrinks round the picture exactly, its frame moved so the picture stays where
+// it is. Ctrl+F11 / Ctrl+F12: the next whole size down / up (1/4, 1/2, 1, 2, 3,
+// 4 times), as the screen holds it.
 //
 // The window's palette is ONE for all three buffers, and is live: a change
 // shows at once, on the buffer already on screen as much as on the one just
@@ -147,7 +154,8 @@ i32  g_win = -1;
 u8*  g_canvas = nullptr;
 u32  g_stride = 0;
 u32  g_cw = kW, g_ch = kH;                 // the client (canvas) size
-u32  g_canvas_id = 0;                      // after a resize: the canvas to present (WM_EV_RESIZED's a)
+usys::uaddr_t g_canvas_id = 0;            // the canvas view's texture: what a present names
+i32  g_vx = 0, g_vy = 0, g_vw = 0, g_vh = 0; // the picture's view: where it is drawn, how big
 i32  g_ox = 0, g_oy = 0;                   // the picture's top-left in it (negative: cropped)
 u32  g_clear = 0;                          // buffers to clear to black before drawing (bit b)
 u32* g_pal = nullptr;
@@ -385,6 +393,7 @@ u32 button_of(const usys::WmEvent& e) {
     return 0;
 }
 
+void step(bool up);
 void key(const usys::WmEvent& e) {
     const bool down = e.y & usys::KEY_PRESSED;
     if (const u32 bit = button_of(e)) {
@@ -398,13 +407,59 @@ void key(const usys::WmEvent& e) {
     } else if (e.x == usys::KEY_F1) {
         g_emu->reset(false);
         Line().s("quicknes: reset").out();
+    } else if ((e.y & usys::MOD_CTRL) && (usys::key_usage(e.a) == usys::HID_KEY_F11 || usys::key_usage(e.a) == usys::HID_KEY_F12)) {
+        step(usys::key_usage(e.a) == usys::HID_KEY_F12);
     }
 }
 
-// A resize: the picture drawn at the largest whole scale that fits the window (magnify.hpp);
-// the canvas -- the machine's picture, its size -- is untouched.
+// The picture's view at x, y, w x h (the canvas drawn that big).
+void place(i32 x, i32 y, i32 w, i32 h) {
+    g_vx = x; g_vy = y; g_vw = w; g_vh = h;
+    const usys::WmView v{ 0, usys::VIEW_IN_CLIENT, usys::VIEW_SHOWN, 0, int16_t(x), int16_t(y), u16(w), u16(h), 0 };
+    wm_views(g_win, &v, 1);
+}
+// The client area's top-left on the screen.
+void client_at(i32& x, i32& y) {
+    usys::WmGeometry g{};
+    wm_geometry(g_win, &g);
+    x = g.x + g.left; y = g.y + g.top;
+}
+// A resize: the picture as big as fits the client area, its proportions kept, centred; the rest
+// is the filler (black). Let go (WM_RESIZE_DONE), the window shrinks round it, the picture staying
+// where it is on the screen.
 void resized(const usys::WmEvent& e) {
-    magnify::fit(g_win, kW, kH, e.x, e.y);
+    const i32 cw = e.x, ch = e.y;
+    i32 w, h;
+    if (u32(cw) * kH <= u32(ch) * kW) { w = cw; h = i32(u32(cw) * kH / kW); }
+    else                              { h = ch; w = i32(u32(ch) * kW / kH); }
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    place((cw - w) / 2, (ch - h) / 2, w, h);
+    if ((e.b & usys::WM_RESIZE_DONE) && (w != cw || h != ch)) {
+        i32 x, y;
+        client_at(x, y);
+        wm_resize(g_win, u32(w), u32(h), wm_at(x + g_vx, y + g_vy));
+    }
+}
+// Ctrl+F11 / Ctrl+F12: the next whole size down / up -- RENDER alone draws it -- that the screen
+// holds; the window round it, the picture's top-left where it was.
+void step(bool up) {
+    static constexpr u8 kNum[] = { 1, 1, 1, 2, 3, 4 }, kDen[] = { 4, 2, 1, 1, 1, 1 };
+    usys::WmGeometry geo{};
+    wm_geometry(-1, &geo);
+    const i32 most_w = geo.screen_w - geo.left - geo.right, most_h = geo.screen_h - geo.top - geo.bottom;
+    i32 pick = -1;
+    for (i32 k = 0; k < 6; ++k) {
+        const i32 w = i32(kW * kNum[k] / kDen[k]), h = i32(kH * kNum[k] / kDen[k]);
+        if (w > most_w || h > most_h) continue;
+        if (up ? w > g_vw && pick < 0 : w < g_vw) pick = k;   // up: the first bigger; down: the last smaller
+    }
+    if (pick < 0) return;
+    const i32 w = i32(kW * kNum[pick] / kDen[pick]), h = i32(kH * kNum[pick] / kDen[pick]);
+    i32 x, y;
+    client_at(x, y);
+    wm_resize(g_win, u32(w), u32(h), wm_at(x + g_vx, y + g_vy));
+    place(0, 0, w, h);
 }
 
 // A display frame (or several, if a WM_EV_FRAME replaced an unread one): as
@@ -595,10 +650,9 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
     const bool have_geo = wm_geometry(-1, &geo) == 0;
     // 2x unless --1x .. --4x, cut to what the screen holds (apps/common/magnify.hpp)
     const u32 mag = magnify::choose(args, kW, kH, 2, have_geo ? &geo : nullptr);
-    req.w = kW; req.h = kH;
-    req.bg = 0xFF000000u;
-    req.flags = usys::WM_INDEXED8 | usys::WM_FRAME_EVENTS;
-    req.buffers = kBuffers;
+    req.w = kW * mag; req.h = kH * mag;                             // the client area; the picture a view in it
+    req.bg = 0xFF000000u;                                           // the filler: the bars while it is resized
+    req.flags = usys::WM_NO_CANVAS | usys::WM_FRAME_EVENTS | usys::WM_LIVE_RESIZE;
     if (have_geo) {
         // Where it was (state.cfg), fitted to this screen; the first time, centred.
         // Always the picture's size (magnified), so never a saved size.
@@ -609,18 +663,24 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
             p.y = (geo.screen_h - (p.h + geo.top + geo.bottom)) / 2;
         }
         p = ui::fit::window(p, ui::fit::Screen{geo.screen_w, geo.screen_h, geo.left, geo.top, geo.right, geo.bottom});
-        req.x = p.x; req.y = p.y;                                    // the canvas stays kW x kH
+        req.x = p.x; req.y = p.y;
     } else {
         req.flags |= usys::WM_PLACE_AUTO;
     }
-    magnify::apply(req, mag);
     g_win = wm_create(&req);
     if (g_win < 0) { Line().s("quicknes: no window: ").d(g_win).out(); return false; }
-    g_canvas = reinterpret_cast<u8*>(uintptr_t(req.canvas));
-    g_stride = req.stride;
-    g_cw = req.w; g_ch = req.h;
+    // The picture: a canvas view filling the client area -- a 256 x 240 texture, 8-bit through the
+    // window's palette, three buffers, box-filtered.
+    place(0, 0, i32(req.w), i32(req.h));
+    usys::WmCanvas cq{};
+    cq.w = kW; cq.h = kH; cq.flags = usys::WM_INDEXED8 | usys::WM_SAMPLE_BOX; cq.buffers = kBuffers;
+    if (const i32 r = wm_view_canvas(g_win, 0, &cq); r < 0) { Line().s("quicknes: no canvas: ").d(r).out(); return false; }
+    g_canvas = reinterpret_cast<u8*>(uintptr_t(cq.canvas));
+    g_canvas_id = cq.canvas;
+    g_stride = cq.stride;
+    g_cw = kW; g_ch = kH;
     layout();
-    g_pal = reinterpret_cast<u32*>(uintptr_t(req.palette));
+    g_pal = reinterpret_cast<u32*>(uintptr_t(cq.palette));
     for (u32 i = 0; i < kFixed; ++i) g_pal[i] = 0xFF000000u;        // the regions: given as frames need them
     for (u32 i = 0; i < 64; ++i) g_pal[kFixed + i] = rgba(Nes_Emu::nes_colors[i]);
     // Its title: "QuickNES - smb" for smb.nes -- the game's file name, without
@@ -638,7 +698,8 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
     // Black, and shown.
     memset(g_canvas, kBlack, g_stride * g_ch);
     g_clear &= ~1u;
-    present(0, -1);
+    present(0, -1);                                                 // the canvas's first: it is shown
+    wm_present(g_win);                                              // and the window
     return true;
 }
 

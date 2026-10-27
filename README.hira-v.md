@@ -97,8 +97,13 @@ report counts such frames.
 to the screen), the picture magnified by the window manager (its render size, `magnify.hpp`): 2×
 by default, `--1x`..`--4x` to choose, cut to what the screen holds
 (`software/apps/common/magnify.hpp`). The canvas stays 256×240. The window
-manager lets any window be resized; this one has the picture drawn at the
-largest whole scale that fits the window (its render size; the canvas untouched).
+manager lets any window be resized. The picture is a canvas view (a 256×240
+texture drawn at the view's size, box-filtered): as the window is dragged it is
+fitted inside it, centred, its proportions kept, with black bars (the window's
+filler) on two sides; let go, the window shrinks round the picture exactly, its
+frame moved so the picture stays where it is. Ctrl+F11 / Ctrl+F12 step to the
+next whole size down / up (¼, ½, 1, 2, 3, 4 times, as the screen holds it): at
+those the GPU draws it with RENDER alone.
 
 **Sixty frames a second, exactly.** The display runs at 60.000 Hz, and the
 audio service takes exactly 800 samples (48 kHz) per display frame, since the
