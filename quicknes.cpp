@@ -24,8 +24,8 @@
 // WM_INDEXED8 with three buffers, so the GPU does the colour lookup and the
 // CPU only moves bytes. It opens at 256 x 240, pixel for pixel, where it was
 // last (state.cfg's main.x/.y, fitted to the screen). The window manager lets
-// any window be resized; this one keeps the picture 1:1 -- centred on black in
-// a bigger window, its middle in a smaller one. (Scaled 2x, 3x, 4x: later.)
+// any window be resized; this one has the picture drawn at the largest whole
+// scale (1..4) that fits it (magnify.hpp) -- the canvas, 256 x 240, untouched.
 //
 // The window's palette is ONE for all three buffers, and is live: a change
 // shows at once, on the buffer already on screen as much as on the one just
@@ -401,18 +401,10 @@ void key(const usys::WmEvent& e) {
     }
 }
 
-// A new canvas (WM_EV_RESIZED): drawn from now on -- the newest picture again at
-// once, cleared to black around it. The old canvas's buffers are the window
-// manager's to retire; what was queued on it is forgotten.
+// A resize: the picture drawn at the largest whole scale that fits the window (magnify.hpp);
+// the canvas -- the machine's picture, its size -- is untouched.
 void resized(const usys::WmEvent& e) {
-    g_canvas = reinterpret_cast<u8*>(uintptr_t(e.a));
-    g_canvas_id = e.a;
-    g_stride = e.b & ~usys::WM_RESIZE_DONE;
-    g_cw = u32(e.x); g_ch = u32(e.y);
-    layout();
-    g_queued = 0; g_shown = -1;
-    if (g_frame) g_pending = true;
-    show_pending();
+    magnify::fit(g_win, kW, kH, e.x, e.y);
 }
 
 // A display frame (or several, if a WM_EV_FRAME replaced an unread one): as
@@ -605,7 +597,7 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
     const u32 mag = magnify::choose(args, kW, kH, 2, have_geo ? &geo : nullptr);
     req.w = kW; req.h = kH;
     req.bg = 0xFF000000u;
-    req.flags = usys::WM_INDEXED8 | usys::WM_FRAME_EVENTS | magnify::flag(mag);
+    req.flags = usys::WM_INDEXED8 | usys::WM_FRAME_EVENTS;
     req.buffers = kBuffers;
     if (have_geo) {
         // Where it was (state.cfg), fitted to this screen; the first time, centred.
@@ -621,6 +613,7 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
     } else {
         req.flags |= usys::WM_PLACE_AUTO;
     }
+    magnify::apply(req, mag);
     g_win = wm_create(&req);
     if (g_win < 0) { Line().s("quicknes: no window: ").d(g_win).out(); return false; }
     g_canvas = reinterpret_cast<u8*>(uintptr_t(req.canvas));

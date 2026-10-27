@@ -94,11 +94,11 @@ into the fixed colours. That is exact unless it also uses emphasis; the close
 report counts such frames.
 
 **The window** opens where it was last (`state.cfg`'s `main.x`/`main.y`, fitted
-to the screen), the picture magnified by the window manager (`WM_MAGNIFY`): 2×
+to the screen), the picture magnified by the window manager (its render size, `magnify.hpp`): 2×
 by default, `--1x`..`--4x` to choose, cut to what the screen holds
 (`software/apps/common/magnify.hpp`). The canvas stays 256×240. The window
-manager lets any window be resized; this one keeps the picture at its size,
-centred on black in a bigger window and showing its middle in a smaller one.
+manager lets any window be resized; this one has the picture drawn at the
+largest whole scale that fits the window (its render size; the canvas untouched).
 
 **Sixty frames a second, exactly.** The display runs at 60.000 Hz, and the
 audio service takes exactly 800 samples (48 kHz) per display frame, since the
