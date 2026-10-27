@@ -7,7 +7,7 @@ core as libretro maintains it, with a Hira-V frontend.
 QuickNES GAME.nes          (the terminal: a word that is a program runs it)
 launch QuickNES GAME.nes
 QuickNES                   (no ROM: default-rom, normally the last one played)
-QuickNES --3x GAME.nes     (the picture 1 to 4 times as big: --1x .. --4x; 2x if not given)
+QuickNES --size=3:1 GAME.nes   (opens at that size: --size=WxH, --size=I:O, --size=auto)
 ```
 
 A ROM argument may be a path; a relative one is made absolute by the shell
@@ -93,11 +93,10 @@ palette changes mid-frame has several blocks and is translated pixel by pixel
 into the fixed colours. That is exact unless it also uses emphasis; the close
 report counts such frames.
 
-**The window** opens where it was last (`state.cfg`'s `main.x`/`main.y`, fitted
-to the screen), the picture magnified by the window manager (its render size, `magnify.hpp`): 2×
-by default, `--1x`..`--4x` to choose, cut to what the screen holds
-(`software/apps/common/magnify.hpp`). The canvas stays 256×240. The window
-manager lets any window be resized. The picture is a canvas view (a 256×240
+**The window** opens where it was last, at the size it last had (`state.cfg`'s `main.x`/`main.y`
+and `main.w`/`main.h`, fitted to the screen); `--size=WxH`, `--size=I:O` or `--size=auto` (the
+biggest whole size that fits, 2× at most -- also the first time) instead
+(`software/apps/common/picture.hpp`, shared by the emulator ports). The canvas stays 256×240. The picture is a canvas view (a 256×240
 texture drawn at the view's size, box-filtered): as the window is dragged it is
 fitted inside it, centred, its proportions kept, with black bars (the window's
 filler) on two sides; let go, the window shrinks round the picture exactly, its
