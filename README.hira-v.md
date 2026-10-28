@@ -129,11 +129,11 @@ measured and do not work: [History](#history).)
 
 **Controls** (players 1 and 2): each NES button bound to a game controller's control and/or a
 key, by key position, so any layout works. They're kept in `/sd/config/QuickNES/controls.cfg`
-and edited in the system's controls dialog, which **F2** opens (`/sd/system/PadMap.app`;
+and edited in the system's controls dialog, which **Ctrl+F2** opens (`/sd/system/PadMap.app`;
 [docs/Gamepads.md](../../../docs/Gamepads.md) "Game controls"). The game keeps running while it's
 open, and reads the file again within a second of the dialog closing. The first run writes
 player 1's keys as they always were: arrows = D-pad, X = A, Z = B, Enter = Start, Right Shift =
-Select. QuickNES's own keys: P or Pause = pause, F1 = reset, F2 = the controls. A press and its
+Select. QuickNES's own keys: P or Pause = pause, F1 = reset, Ctrl+F2 = the controls. A press and its
 release between two frames still counts for one frame. Left+right or up+down are dropped while
 both are held. Losing focus lets go of every button.
 

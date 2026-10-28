@@ -81,14 +81,14 @@
 //
 // THE PADS (players 1 and 2) are the game's controls (lib/libu/upadmap.hpp; docs/Gamepads.md
 // "Game controls"): each of the NES pad's buttons bound to a game controller's control and/or a
-// key, kept in /sd/config/QuickNES/controls.cfg. F2 opens the system's dialog for them
+// key, kept in /sd/config/QuickNES/controls.cfg. Ctrl+F2 opens the system's dialog for them
 // (/sd/system/PadMap.app); closing it saves, and the game reads the file again within a second.
 // Until the dialog makes that file, its keys are controls.base.cfg's, which ships beside it (by position):
 //
 //   arrows       the D-pad          X  A          Z  B
 //   Enter        Start              Right Shift   Select
 //
-// And QuickNES's own keys: P, Pause  pause; F1  reset (the console's button); F2  the controls.
+// And QuickNES's own keys: P, Pause  pause; F1  reset (the console's button); Ctrl+F2  the controls.
 //
 // A key pressed and let go between two frames still counts, for one frame. Left with right, or up with down, is not something a NES pad can do (some
 // games misbehave on it): both are dropped while both are held. Losing the
@@ -406,6 +406,11 @@ void show_pending() {
 
 void key(const usys::WmEvent& e) {
     if (g_pic.key(e)) return;                         // Ctrl+F11 / Ctrl+F12: the next whole size
+    if (upadmap::dialog_key(e)) {                     // Ctrl+F2: the controls' dialog (the game goes on meanwhile)
+        const i32 pid = g_input->open_dialog("QuickNES", kPlayerNames, 2);
+        if (pid < 0) Line().s("quicknes: the controls dialog would not start (").d(pid).s(")").out();
+        return;
+    }
     g_input->key(e);                                  // the pads' keys (the controls)
     const bool down = e.y & usys::KEY_PRESSED;
     if (!down || (e.y & usys::KEY_REPEAT)) return;
@@ -415,9 +420,6 @@ void key(const usys::WmEvent& e) {
     } else if (e.x == usys::KEY_F1) {
         g_emu->reset(false);
         Line().s("quicknes: reset").out();
-    } else if (e.x == usys::KEY_F2) {                 // the controls' dialog: the game goes on meanwhile
-        const i32 pid = g_input->open_dialog("QuickNES", kPlayerNames, 2);
-        if (pid < 0) Line().s("quicknes: the controls dialog would not start (").d(pid).s(")").out();
     }
 }
 
