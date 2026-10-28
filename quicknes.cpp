@@ -694,7 +694,7 @@ void start_controls(const Args& args) {
     if (g_input->load()) return;
     static constexpr u8 kKeys[] = {usys::HID_KEY_UP, usys::HID_KEY_DOWN, usys::HID_KEY_LEFT, usys::HID_KEY_RIGHT,
                                    usys::HID_KEY_X, usys::HID_KEY_Z, usys::HID_KEY_RSHIFT, usys::HID_KEY_ENTER};
-    for (u32 f = 0; f < kFunctionCount; ++f) g_input->map.p[0].f[f].key = upadmap::KeyBind{kKeys[f], 0};
+    for (u32 f = 0; f < kFunctionCount; ++f) g_input->map.p[0].key[f] = upadmap::KeyBind{kKeys[f], 0};
     const bool ok = g_input->map.save(path);
     g_input->load();
     Line().s("quicknes: controls: ").s(path).s(ok ? " made (the keys as they were)" : " could not be written").out();
