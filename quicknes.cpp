@@ -79,15 +79,18 @@
 // and a pass that takes two frames at once, which the emulator's does, makes
 // two pictures in one display frame and none in the next.)
 //
-// THE PAD (player 1), from the keyboard, by key position (USB usage, so it is
-// the same keys on any layout):
+// THE PADS (players 1 and 2) are the game's controls (lib/libu/upadmap.hpp; docs/Gamepads.md
+// "Game controls"): each of the NES pad's buttons bound to a game controller's control and/or a
+// key, kept in /sd/config/QuickNES/controls.cfg. F2 opens the system's dialog for them
+// (/sd/system/PadMap.app); closing it saves, and the game reads the file again within a second.
+// With no file yet, player 1's keys are the ones QuickNES always had, by key position:
 //
 //   arrows       the D-pad          X  A          Z  B
-//   Enter        Start              Right Shift, Space  Select
-//   P, Pause     pause              F1  reset (the console's button)
+//   Enter        Start              Right Shift   Select
 //
-// A press and its release both between two frames still counts, for one
-// frame. Left with right, or up with down, is not something a NES pad can do (some
+// And QuickNES's own keys: P, Pause  pause; F1  reset (the console's button); F2  the controls.
+//
+// A key pressed and let go between two frames still counts, for one frame. Left with right, or up with down, is not something a NES pad can do (some
 // games misbehave on it): both are dropped while both are held. Losing the
 // keyboard focus lets go of every button.
 //
@@ -109,6 +112,7 @@
 #include "Data_Reader.h"
 #include "hirav/frame_clock.hpp"
 #include "ui/fit.hpp"
+#include "upadmap.hpp"
 
 using namespace u;
 
@@ -177,8 +181,12 @@ u32  g_frame = 0;
 bool g_pending = false;                    // the core's last frame is not yet presented
 
 // Input and state.
-u32  g_keys = 0;                           // JOY_* held
-u32  g_taps = 0;                           // JOY_* pressed since the last frame: held for it
+// The controls: the NES pad's buttons, as the dialog names them, and their bits.
+constexpr const char* kFunctions[] = {"Up", "Down", "Left", "Right", "A", "B", "Select", "Start"};
+constexpr u32 kFunctionBits[] = {JOY_UP, JOY_DOWN, JOY_LEFT, JOY_RIGHT, JOY_A, JOY_B, JOY_SELECT, JOY_START};
+constexpr u32 kFunctionCount = sizeof kFunctions / sizeof kFunctions[0];
+constexpr const char* kPlayerNames[] = {"Player 1", "Player 2"};
+upadmap::Input* g_input = nullptr;
 bool g_paused = false;
 bool g_quit = false;
 
@@ -336,9 +344,9 @@ void present(u32 b, i32 region) {
 // ---------------------------------------------------------------------------
 //  One frame
 // ---------------------------------------------------------------------------
-u32 pad() {
-    u32 p = g_keys | g_taps;
-    g_taps = 0;
+u32 pad(u32 player) {
+    u32 p = 0;
+    for (u32 f = 0; f < kFunctionCount; ++f) if (g_input->down(player, f)) p |= kFunctionBits[f];
     if ((p & (JOY_LEFT | JOY_RIGHT)) == (JOY_LEFT | JOY_RIGHT)) p &= ~(JOY_LEFT | JOY_RIGHT);
     if ((p & (JOY_UP | JOY_DOWN)) == (JOY_UP | JOY_DOWN)) p &= ~(JOY_UP | JOY_DOWN);
     return p;
@@ -358,7 +366,10 @@ void sound_out(u32 n, const i16* from = g_samples) {
 // pending from the frame before was never shown: dropped.
 void run_frame() {
     const Clock t0 = clock();
-    g_emu->emulate_frame(int(pad()), 0);
+    g_input->poll();
+    const u32 p1 = pad(0), p2 = pad(1);
+    g_input->end_frame();
+    g_emu->emulate_frame(int(p1), int(p2));
     const long n = g_emu->read_samples(g_samples, kSamplesMax);
     const Clock t1 = clock();
     sound_out(n > 0 ? u32(n) : 0u);
@@ -393,30 +404,10 @@ void show_pending() {
 // ---------------------------------------------------------------------------
 // By position (USB usages, usys::HID_KEY_*): where the key is, whatever it types.
 
-u32 button_of(const usys::WmEvent& e) {
-    switch (e.x) {
-    case usys::KEY_ARROW_UP:    return JOY_UP;
-    case usys::KEY_ARROW_DOWN:  return JOY_DOWN;
-    case usys::KEY_ARROW_LEFT:  return JOY_LEFT;
-    case usys::KEY_ARROW_RIGHT: return JOY_RIGHT;
-    case usys::KEY_ENTER:       return JOY_START;
-    case usys::KEY_RSHIFT:      return JOY_SELECT;
-    }
-    switch (usys::key_usage(e.a)) {
-    case usys::HID_KEY_X:     return JOY_A;
-    case usys::HID_KEY_Z:     return JOY_B;
-    case usys::HID_KEY_SPACE: return JOY_SELECT;
-    }
-    return 0;
-}
-
 void key(const usys::WmEvent& e) {
     if (g_pic.key(e)) return;                         // Ctrl+F11 / Ctrl+F12: the next whole size
+    g_input->key(e);                                  // the pads' keys (the controls)
     const bool down = e.y & usys::KEY_PRESSED;
-    if (const u32 bit = button_of(e)) {
-        if (down) { g_keys |= bit; g_taps |= bit; } else g_keys &= ~bit;
-        return;
-    }
     if (!down || (e.y & usys::KEY_REPEAT)) return;
     if (e.x == usys::KEY_PAUSE || (e.x == 0 && usys::key_usage(e.a) == usys::HID_KEY_P)) {
         g_paused = !g_paused;
@@ -424,6 +415,9 @@ void key(const usys::WmEvent& e) {
     } else if (e.x == usys::KEY_F1) {
         g_emu->reset(false);
         Line().s("quicknes: reset").out();
+    } else if (e.x == usys::KEY_F2) {                 // the controls' dialog: the game goes on meanwhile
+        const i32 pid = g_input->open_dialog("QuickNES", kPlayerNames, 2);
+        if (pid < 0) Line().s("quicknes: the controls dialog would not start (").d(pid).s(")").out();
     }
 }
 
@@ -452,8 +446,8 @@ void events(bool block) {
             case usys::WM_EV_FRAME: tick(u16(e.x)); break;
             case usys::WM_EV_RESIZED: g_pic.resized(e); break;
             case usys::WM_EV_CLOSE: g_quit = true; break;
-            case usys::WM_EV_FOCUS: if (!e.a) g_keys = g_taps = 0; break;
-            case usys::WM_EV_LOST:  g_keys = g_taps = 0; break;
+            case usys::WM_EV_FOCUS: if (!e.a) g_input->all_up(); break;
+            case usys::WM_EV_LOST:  g_input->all_up(); break;
             }
         }
         if (n < 16) return;
@@ -689,9 +683,27 @@ void report(u32 underruns) {
 
 }  // namespace
 
+// The controls: /sd/config/QuickNES/controls.cfg, or -- the first time -- player 1's keys as they
+// always were, written there so the dialog shows them.
+void start_controls(const Args& args) {
+    static char path[kPath], name[96];
+    ucfg::app_name(args, name, sizeof name);
+    cat(path, kPath, "/sd/config/", name, "/controls.cfg");
+    g_input = new upadmap::Input();
+    g_input->begin(path, kFunctions, kFunctionCount, 2);
+    if (g_input->load()) return;
+    static constexpr u8 kKeys[] = {usys::HID_KEY_UP, usys::HID_KEY_DOWN, usys::HID_KEY_LEFT, usys::HID_KEY_RIGHT,
+                                   usys::HID_KEY_X, usys::HID_KEY_Z, usys::HID_KEY_RSHIFT, usys::HID_KEY_ENTER};
+    for (u32 f = 0; f < kFunctionCount; ++f) g_input->map.p[0].f[f].key = upadmap::KeyBind{kKeys[f], 0};
+    const bool ok = g_input->map.save(path);
+    g_input->load();
+    Line().s("quicknes: controls: ").s(path).s(ok ? " made (the keys as they were)" : " could not be written").out();
+}
+
 int umain(const Args& args) {
     g_config = ucfg::load_cfg(args);
     ucfg::State* state = new ucfg::State(args);
+    start_controls(args);
     char arg[kPath] = {};
     if (const u32 i = picture::plain(args)) args[i].copy_to(arg, kPath - 1);
     if (!arg[0]) {                                    // no ROM given: default-rom
