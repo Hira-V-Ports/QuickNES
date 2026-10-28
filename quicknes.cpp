@@ -83,7 +83,7 @@
 // "Game controls"): each of the NES pad's buttons bound to a game controller's control and/or a
 // key, kept in /sd/config/QuickNES/controls.cfg. F2 opens the system's dialog for them
 // (/sd/system/PadMap.app); closing it saves, and the game reads the file again within a second.
-// With no file yet, player 1's keys are the ones QuickNES always had, by key position:
+// Until the dialog makes that file, its keys are controls.base.cfg's, which ships beside it (by position):
 //
 //   arrows       the D-pad          X  A          Z  B
 //   Enter        Start              Right Shift   Select
@@ -683,21 +683,15 @@ void report(u32 underruns) {
 
 }  // namespace
 
-// The controls: /sd/config/QuickNES/controls.cfg, or -- the first time -- player 1's keys as they
-// always were, written there so the dialog shows them.
+// The controls: /sd/config/QuickNES/controls.cfg, or -- until the dialog makes that -- the keys as
+// they ship, controls.base.cfg beside it (software/disk/config/QuickNES/).
 void start_controls(const Args& args) {
     static char path[kPath], name[96];
     ucfg::app_name(args, name, sizeof name);
     cat(path, kPath, "/sd/config/", name, "/controls.cfg");
     g_input = new upadmap::Input();
     g_input->begin(path, kFunctions, kFunctionCount, 2);
-    if (g_input->load()) return;
-    static constexpr u8 kKeys[] = {usys::HID_KEY_UP, usys::HID_KEY_DOWN, usys::HID_KEY_LEFT, usys::HID_KEY_RIGHT,
-                                   usys::HID_KEY_X, usys::HID_KEY_Z, usys::HID_KEY_RSHIFT, usys::HID_KEY_ENTER};
-    for (u32 f = 0; f < kFunctionCount; ++f) g_input->map.p[0].key[f] = upadmap::KeyBind{kKeys[f], 0};
-    const bool ok = g_input->map.save(path);
-    g_input->load();
-    Line().s("quicknes: controls: ").s(path).s(ok ? " made (the keys as they were)" : " could not be written").out();
+    if (!g_input->load()) Line().s("quicknes: controls: neither ").s(path).s(" nor its .base.cfg -- no keys").out();
 }
 
 int umain(const Args& args) {
