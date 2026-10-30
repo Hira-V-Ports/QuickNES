@@ -4,7 +4,7 @@
 // (quicknes.cpp) and its host reference (host/qnhost.cpp), so the two make the
 // same samples.
 //
-// The display runs at 60.000 Hz and the audio service takes exactly 800 samples
+// The display runs at 60.000 Hz and the Audio Service takes exactly 800 samples
 // (48 kHz) every display frame; the NES makes 60.0988 frames a second. To run
 // one NES frame per display frame the sound must come out at exactly 800 a
 // frame -- and no fixed clock rate gives that:

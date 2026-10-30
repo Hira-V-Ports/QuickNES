@@ -55,13 +55,13 @@
 // buffer is 272 wide, the canvas 256.)
 //
 // SIXTY FRAMES A SECOND, EXACTLY. The NES makes 60.0988; the display runs at
-// 60, and the audio service takes exactly 800 samples (48 kHz) every display
+// 60, and the Audio Service takes exactly 800 samples (48 kHz) every display
 // frame. So the core's sound is sampled as if its CPU ran 60/60.0988 as fast
 // -- steered, frame by frame, to make exactly 800 samples a frame on average
 // (hirav/frame_clock.hpp says why no fixed rate does) -- and the game runs
 // 0.16% slow, unnoticeably.
 //
-// THE DISPLAY IS THE CLOCK. The audio service takes exactly 800 samples every
+// THE DISPLAY IS THE CLOCK. The Audio Service takes exactly 800 samples every
 // display frame -- the DAC's clock is slaved to the 60 Hz display -- so one NES
 // frame per display frame makes exactly as much sound as is played, and the
 // ring's level stays where it starts (kLead frames of silence, put there at
@@ -75,7 +75,7 @@
 // The ring's level is only a GUARD: under kLow frames, a frame more is
 // emulated; over kHigh, one is let go. Neither should ever happen on the
 // board; the report counts them. (Pacing by the ring's level instead -- a frame
-// whenever it is short -- makes the picture follow the audio service's passes,
+// whenever it is short -- makes the picture follow the Audio Service's passes,
 // and a pass that takes two frames at once, which the emulator's does, makes
 // two pictures in one display frame and none in the next.)
 //

@@ -105,7 +105,7 @@ next whole size down / up (¼, ½, 1, 2, 3, 4 times, as the screen holds it): at
 those the GPU draws it with RENDER alone.
 
 **Sixty frames a second, exactly.** The display runs at 60.000 Hz, and the
-audio service takes exactly 800 samples (48 kHz) per display frame, since the
+Audio Service takes exactly 800 samples (48 kHz) per display frame, since the
 DAC is slaved to the display. The NES makes 60.0988 frames a second. The app
 runs one NES frame per display frame, so games run 0.16% slow, which nobody
 notices. For that to hold for good, the sound must come out at exactly 800
