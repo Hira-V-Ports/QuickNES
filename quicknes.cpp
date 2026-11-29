@@ -105,6 +105,7 @@
 // was not ready for (dropped pictures), audio underruns, and the time one
 // frame's emulation and copy take.
 #include "libu.hpp"
+#include "audiostream.hpp"         // the sound: a planar stream (u::audio::Stream, docs/Audio-Graph.md §9)
 #include "picture.hpp"
 #include "ucfg.hpp"
 #include "Nes_Emu.h"
@@ -143,16 +144,10 @@ constexpr u32 kPath = 256;
 constexpr u32 JOY_A = 0x01, JOY_B = 0x02, JOY_SELECT = 0x04, JOY_START = 0x08,
               JOY_UP = 0x10, JOY_DOWN = 0x20, JOY_LEFT = 0x40, JOY_RIGHT = 0x80;
 
-struct alignas(16) AudioBuf {
-    usys::AudioRing h;
-    i16 s[kRing];
-};
-
 Nes_Emu*   g_emu = nullptr;
 Nes_Buffer* g_sound = nullptr;
 FrameClock<Nes_Buffer>* g_clock = nullptr;   // 800 samples a frame (hirav/frame_clock.hpp)
-AudioBuf*  g_abuf = nullptr;
-i32        g_stream = -1;
+constinit u::audio::Stream g_snd;   // the sound: mono, 16-bit, a planar stream
 u32        g_per = 0;
 i16*       g_samples = nullptr;
 
@@ -354,11 +349,12 @@ u32 pad(u32 player) {
 
 // n samples from g_samples (null: silence).
 void sound_out(u32 n, const i16* from = g_samples) {
-    usys::AudioRing& h = g_abuf->h;
+    usys::AudioRing& h = g_snd.header();
     const u32 room = audio_space(&h, kRing);
     if (n > room) n = room;
     u32 w = h.write;
-    for (u32 i = 0; i < n; ++i) g_abuf->s[(w + i) % kRing] = from ? from[i] : i16(0);
+    int16_t* const plane = g_snd.s16(0);
+    for (u32 i = 0; i < n; ++i) plane[(w + i) % kRing] = from ? from[i] : i16(0);
     __atomic_store_n(&h.write, w + n, __ATOMIC_RELEASE);
 }
 
@@ -655,18 +651,12 @@ bool open_window(const char* rom, const ucfg::State& state, const Args& args) {
 
 bool open_sound() {
     g_samples = static_cast<i16*>(malloc(sizeof(i16) * kSamplesMax));
-    g_abuf = static_cast<AudioBuf*>(aligned_alloc(16, sizeof(AudioBuf)));
-    if (!g_samples || !g_abuf) return false;
-    g_abuf->h = usys::AudioRing{};
-    usys::AudioOpen ao{};
-    ao.ring = uintptr_t(g_abuf);
-    ao.samples = kRing;
-    ao.channels = 1;
-    ao.volume = usys::AUDIO_UNITY;
-    ao.pan = 0;
-    g_stream = audio_open(&ao);
-    g_per = ao.per_frame;
-    if (g_stream < 0) { Line().s("quicknes: no sound: ").d(g_stream).out(); return false; }
+    if (!g_samples) return false;
+    u::audio::Stream::Config sc;
+    sc.channels = 1; sc.sample = u::audio::Sample::S16; sc.samples = kRing;
+    const i32 e = g_snd.open(sc);
+    g_per = g_snd.per_frame();
+    if (e < 0) { Line().s("quicknes: no sound: ").d(e).out(); return false; }
     if (g_per != 800) Line().s("quicknes: the mixer takes ").d(g_per).s(" samples a frame, not 800").out();
     return true;
 }
@@ -755,7 +745,7 @@ int umain(const Args& args) {
     // A NES frame for each display frame (WM_EV_FRAME); the newest picture
     // presented once a buffer is free (here, or at a WM_EV_SHOWN).
     u32 since_sav = 0;
-    usys::AudioRing& h = g_abuf->h;
+    usys::AudioRing& h = g_snd.header();
     sound_out(kLead * g_per, nullptr);                // the lead: kLead frames of silence
     while (!g_quit) {
         events(true);
@@ -775,8 +765,8 @@ int umain(const Args& args) {
 
     // Silent at once, and the count taken now: what follows (the last save,
     // state.cfg) is the card's time, not the game's.
-    const u32 underruns = g_abuf->h.underruns;
-    audio_close(g_stream);
+    const u32 underruns = g_snd.header().underruns;
+    g_snd.close();
     if (g_emu->has_battery_ram()) sav_final();
     g_pic.save(*state);                               // where it was and how big, for next time
     report(underruns);
