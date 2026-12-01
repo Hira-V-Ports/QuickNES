@@ -17,7 +17,7 @@ folders.
 
 ## Status
 
-Built for both machines (`DYN_APPS` in `software/Makefile`), and tested working on both
+Built for every machine (`DYN_APPS` in `software/Makefile`), and tested working on the Tang and the Blackhole
 (2026-10-26):
 - **the Tang** (A25, RV32): in the emulator, pixel-exact and sample-exact against the host
   reference (below). Run on the board (2026-10-23, beside Navigator, `1d4ac01`); its speed
