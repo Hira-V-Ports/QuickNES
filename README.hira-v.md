@@ -166,7 +166,7 @@ rounding) against the host, and shows every NES frame exactly once.
 ## Not yet
 
 - The Tang board: speed, and the pacing against real window-manager timing.
-- Player 2 and save states.
+- Save states. (Player 2 is in: its pad is a game control like player 1's.)
 - Accuracy is QuickNES's: blargg's `apu_test` fails test 4 (frame IRQ timing).
 
 ## History
