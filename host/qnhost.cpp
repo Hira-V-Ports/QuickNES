@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
 // qnhost.cpp -- QuickNES's core on the host, as QuickNES.app drives it: the
 // golden reference the app's frames and sound are held to (Hira-V; not part of
 // QuickNES). Same core sources, same setup -- 48 kHz, Nes_Buffer, nes_eq, the

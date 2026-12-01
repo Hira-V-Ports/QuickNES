@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
 #pragma once
 // frame_clock.hpp -- exactly `per` samples a frame from QuickNES's sound, on
 // average and for good (Hira-V; not part of QuickNES). Shared by the app
