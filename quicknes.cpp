@@ -15,10 +15,12 @@
 // shell makes a relative one absolute against its own directory -- or, for a
 // bare name, NAME (or NAME.nes) in each `rom` folder of the settings in turn.
 //
-// THE SETTINGS, /sd/config/QuickNES/app.cfg over app.base.cfg (ucfg):
+// THE SETTINGS, /local/disks/sys/config/QuickNES/app.cfg over app.base.cfg (ucfg):
 //
-//   rom = /sd/data/assets/nes/    where a bare name is looked for; one line a folder, in order
-//   saves = /sd/data/saves/nes/   where battery RAM goes (made if missing); unset: beside the ROM
+//   rom = /local/disks/sys/data/assets/nes/    where a bare name is looked for; one line a folder, in order;
+//                                              unset: assets/nes/ in each data folder (SYS_DIR's DIR_DATA)
+//   saves = /local/disks/sys/data/saves/nes/   where battery RAM goes (made if missing); unset: nes/ in the
+//                                              saves folder (DIR_SAVES), or beside the ROM if there is none
 //   default-rom = LAST            started with no ROM: LAST, the last one that loaded
 //                                 (state.cfg's `last`), or a ROM, looked up as an argument is
 //
@@ -85,8 +87,8 @@
 //
 // THE PADS (players 1 and 2) are the game's controls (lib/libu/upadmap.hpp; docs/Gamepads.md
 // "Game controls"): each of the NES pad's buttons bound to a game controller's control and/or a
-// key, kept in /sd/config/QuickNES/controls.cfg. Ctrl+F2 opens the system's dialog for them
-// (/sd/system/PadMap.app); closing it saves, and the game reads the file again within a second.
+// key, kept in controls.cfg in the app's config folder (/local/disks/sys/config/QuickNES/). Ctrl+F2 opens the
+// system's dialog for them (PadMap.app); closing it saves, and the game reads the file again within a second.
 // Until the dialog makes that file, its keys are controls.base.cfg's, which ships beside it (by position):
 //
 //   arrows       the D-pad          X  A          Z  B
@@ -491,7 +493,7 @@ void cat(char* d, u32 cap, const char* a, const char* b = "", const char* c = ""
     d[n] = 0;
 }
 
-ucfg::Cfg g_config;                         // /sd/config/QuickNES/app[.base].cfg
+ucfg::Cfg g_config;                         // config/QuickNES/app[.base].cfg
 
 // `dir` and `name` as one path, one '/' between them.
 void join(char* d, u32 cap, const char* dir, const char* name, const char* ext = "") {
@@ -501,25 +503,25 @@ void join(char* d, u32 cap, const char* dir, const char* name, const char* ext =
 }
 
 // The ROM `arg` names: a path as given, or a bare name (NAME or NAME.nes) in
-// each `rom` folder of the settings in turn (with none -- a card the base
-// settings have not reached -- /net/data/assets/nes/ then /sd/data/assets/nes/, as the base
-// has them). Its path into `path`.
+// each `rom` folder of the settings in turn (with none set, assets/nes/ in each
+// of SYS_DIR's data folders: /net/data/assets/nes/, then /local/disks/sys/data/assets/nes/).
+// Its path into `path`.
 u8* load_rom(const char* arg, char* path, u32* size) {
     if (has_slash(arg)) { cat(path, kPath, arg); return slurp(path, size); }
     u8* found = nullptr;
-    auto look = [&](const char* dir, u32) {
+    auto look = [&](const char* dir) {
         if (found) return;
         join(path, kPath, dir, arg);
         found = slurp(path, size);
         if (!found && !ends_with(arg, ".nes")) { join(path, kPath, dir, arg, ".nes"); found = slurp(path, size); }
     };
-    if (g_config.each("rom", look) == 0) { look("/net/data/assets/nes/", 0); look("/sd/data/assets/nes/", 0); }
+    ucfg::each_folder(g_config, "rom", usys::DIR_DATA, "assets/nes/", look);
     if (!found) { cat(path, kPath, arg); found = slurp(path, size); }
     return found;
 }
 
-// GAME.sav for GAME.nes: in the `saves` folder (made if it is not there), or
-// beside the ROM.
+// GAME.sav for GAME.nes: in the `saves` folder (made if it is not there) -- the
+// setting's, else nes/ in SYS_DIR's saves folder -- or, with neither, beside the ROM.
 char g_sav[kPath + 8];
 u8   g_sav_last[Nes_Emu::high_mem_size];
 bool g_sav_failed = false;
@@ -531,11 +533,12 @@ void sav_path(const char* rom) {
     char base[kPath];
     u32 k = 0;
     char saves[kPath] = {};
-    const bool away = g_config.get("saves", saves, sizeof saves) && saves[0];
+    const bool away = (g_config.get("saves", saves, sizeof saves) && saves[0]) ||
+                      u::dir_path(usys::DIR_SAVES, usys::DIR_WRITE, "nes/", saves, sizeof saves);
     for (u32 i = away ? slash : 0; i < dot && k + 1 < kPath; ++i) base[k++] = rom[i];
     base[k] = 0;
     if (!away) { cat(g_sav, sizeof g_sav, base, ".sav"); return; }
-    // The folder, and each one above it that is not there yet (/sd/data/saves/nes/ on a new card).
+    // The folder, and each one above it that is not there yet (data/saves/nes/ on a new card).
     for (u32 i = 1; saves[i - 1]; ++i) {
         if (saves[i] != '/' && saves[i] != 0) continue;
         const char c = saves[i];
@@ -679,12 +682,12 @@ void report(u32 underruns) {
 
 }  // namespace
 
-// The controls: /sd/config/QuickNES/controls.cfg, or -- until the dialog makes that -- the keys as
-// they ship, controls.base.cfg beside it (software/disk/config/QuickNES/).
-void start_controls(const Args& args) {
-    static char path[kPath], name[96];
-    ucfg::app_name(args, name, sizeof name);
-    cat(path, kPath, "/sd/config/", name, "/controls.cfg");
+// The controls: controls.cfg in the app's config folder (SYS_DIR's CONFIG + APP: /local/disks/sys/config/QuickNES/),
+// or -- until the dialog makes that -- the keys as they ship, controls.base.cfg beside it
+// (software/disk/config/QuickNES/).
+void start_controls() {
+    static char path[kPath];
+    if (!u::dir_path(usys::DIR_CONFIG, usys::DIR_APP | usys::DIR_WRITE, "controls.cfg", path, kPath)) path[0] = 0;
     g_input = new upadmap::Input();
     g_input->begin(path, kFunctions, kFunctionCount, 2);
     if (!g_input->load()) Line().s("quicknes: controls: neither ").s(path).s(" nor its .base.cfg -- no keys").out();
@@ -693,7 +696,7 @@ void start_controls(const Args& args) {
 int umain(const Args& args) {
     g_config = ucfg::load_cfg(args);
     ucfg::State* state = new ucfg::State(args);
-    start_controls(args);
+    start_controls();
     char arg[kPath] = {};
     if (const u32 i = picture::plain(args)) args[i].copy_to(arg, kPath - 1);
     if (!arg[0]) {                                    // no ROM given: default-rom

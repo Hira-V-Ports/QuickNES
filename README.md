@@ -64,7 +64,8 @@ Super Mario Bros. played at 60 fps with its music (2026-10-23). See
 
 NES games (`.nes` iNES files) are the user's own; none are in this repository (`.gitignore` keeps
 out `roms/`, `*.nes`, `*.sav`). A bare game name is looked for in the settings' `rom` folders:
-`/net/data/assets/nes/`, then `/sd/data/assets/nes/`. Battery saves go to `/sd/data/saves/nes/`.
+`/net/data/assets/nes/`, then `/local/disks/sys/data/assets/nes/` (the system's data folders,
+in its order). Battery saves go to `/local/disks/sys/data/saves/nes/`.
 No BIOS or system ROM is needed.
 
 ROMs, disk images and game data are never committed to this repository.
@@ -86,14 +87,14 @@ QuickNES --3x GAME.nes       the picture 1 to 4 times as big (--1x .. --4x)
 
 ### Settings
 
-`/sd/config/QuickNES/app.cfg` over `app.base.cfg`: `rom` (folders games are looked for in),
+`/local/disks/sys/config/QuickNES/app.cfg` over `app.base.cfg`: `rom` (folders games are looked for in),
 `saves` (battery saves), `default-rom` (`LAST`: the last one played).
 
 ### The controls
 
 Two players' NES pads — Up, Down, Left, Right, A, B, Select, Start — are game controls
 (Hira-V's docs/Gamepads.md), each bound to a game controller's control and/or a key, in
-`/sd/config/QuickNES/controls.cfg` over `controls.base.cfg`. **Ctrl+F2** opens the Controls
+`/local/disks/sys/config/QuickNES/controls.cfg` over `controls.base.cfg`. **Ctrl+F2** opens the Controls
 dialog; the game keeps running and reads the file again within a second.
 
 | Pad | Player 1's default key |

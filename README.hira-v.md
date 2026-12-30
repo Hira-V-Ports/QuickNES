@@ -128,8 +128,9 @@ there. Its level is only a guard (a frame more under 1 frame, one fewer over
 measured and do not work: [History](#history).)
 
 **Controls** (players 1 and 2): each NES button bound to a game controller's control and/or a
-key, by key position, so any layout works. They're kept in `/sd/config/QuickNES/controls.cfg`
-and edited in the system's controls dialog, which **Ctrl+F2** opens (`/sd/system/PadMap.app`;
+key, by key position, so any layout works. They're kept in `controls.cfg` in the app's config
+folder (`/local/disks/sys/config/QuickNES/`, as SYS_DIR names it: Hira-V's docs/Directories.md)
+and edited in the system's controls dialog, which **Ctrl+F2** opens (`PadMap.app`;
 [docs/Gamepads.md](../../../docs/Gamepads.md) "Game controls"). The game keeps running while it's
 open, and reads the file again within a second of the dialog closing. The first run writes
 player 1's keys as they always were: arrows = D-pad, X = A, Z = B, Enter = Start, Right Shift =
@@ -137,20 +138,24 @@ Select. QuickNES's own keys: P or Pause = pause, F1 = reset, Ctrl+F2 = the contr
 release between two frames still counts for one frame. Left+right or up+down are dropped while
 both are held. Losing focus lets go of every button.
 
-## Settings: `/sd/config/QuickNES/app.cfg` over `app.base.cfg`
+## Settings: `/local/disks/sys/config/QuickNES/app.cfg` over `app.base.cfg`
 
 ```
-rom = /net/data/assets/nes/   where a bare ROM name is looked for; one line a folder, in order
-rom = /sd/data/assets/nes/
-saves = /sd/data/saves/nes/   where battery RAM goes, GAME.sav (made if missing); unset: beside the ROM
-default-rom = LAST            no ROM given: LAST (state.cfg's `last`), or a ROM path or name
+rom = /local/disks/sys/data/assets/nes/   where a bare ROM name is looked for; one line a folder, in order
+saves = /local/disks/sys/data/saves/nes/  where battery RAM goes, GAME.sav (made if missing)
+default-rom = LAST                        no ROM given: LAST (state.cfg's `last`), or a ROM path or name
 ```
 
-NES games are cartridges, so they are assets (`/sd/data/assets/nes/`), not
+The base sets only `default-rom`: the folders come from the system's directory call
+(`SYS_DIR`, Hira-V's docs/Directories.md), so `dirs.cfg` decides them, not this app. With no
+`rom` line, a bare name is looked for in `assets/nes/` in each data folder, in the call's
+order: `/net/data/assets/nes/`, then `/local/disks/sys/data/assets/nes/`. With no `saves`
+line, battery RAM goes to `nes/` in the saves folder, `/local/disks/sys/data/saves/nes/`
+(beside the ROM only if there is no saves folder at all). A line set in `app.cfg` still wins.
+
+NES games are cartridges, so they are assets (`data/assets/nes/`), not
 machine ROMs (`1e5df5f`, `635c7d8`, 2026-10-24). On a PC build, `make disk`
-stages `software/disk/data/` (links to `~/Hira-V_assets`) as `/sd/data/`.
-With no `rom` line in either file (a card the base has not reached yet),
-`/net/data/assets/nes/` then `/sd/data/assets/nes/` are used.
+stages `software/disk/data/` (links to `~/Hira-V_assets`) as the system volume's `data/`.
 
 ## Tests
 

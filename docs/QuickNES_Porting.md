@@ -260,9 +260,9 @@ manager's magnify (2026-10-20, `a136aad`): the canvas stays 256×240.
   uses the base's own defaults, so a fresh card still works.
 - **ROMs live in a folder per system.** Now (2026-10-24, `1e5df5f`,
   `635c7d8`): NES games are cartridges, so assets, in `/net/data/assets/nes/`
-  then `/sd/data/assets/nes/`, saves in `/sd/data/saves/nes/`; `make disk`
-  stages `software/disk/data/` (links to `~/Hira-V_assets`) as `/sd/data/`.
-  The first move (2026-10-18) was to `/sd/roms/nes/` then
+  then `/sd/data/assets/nes/`, saves in `/sd/data/saves/nes/`; `make disk` <!-- sd-compat: history -->
+  stages `software/disk/data/` (links to `~/Hira-V_assets`) as `/sd/data/`. <!-- sd-compat: history -->
+  The first move (2026-10-18) was to `/sd/roms/nes/` then <!-- sd-compat: history -->
   `/net/roms/nes/`, beside the C64 apps' `roms/c64/`. The base settings and
   the built-in fallback moved together. Moving them has two costs worth
   knowing. A user's own `app.cfg` with `rom=` lines still wins, so it keeps
@@ -272,6 +272,15 @@ manager's magnify (2026-10-20, `a136aad`): the canvas stays 256×240.
   under `sys-update/sd/roms/nes/`, a `NAME.nes._delete` for each old path (a
   delete whose target is already gone counts as done), and the new
   `app.base.cfg`.
+- **The folders from the system's directory call** (2026-12-30, Hira-V ABI 0.29,
+  docs/Directories.md §9). The old name of the system volume is gone, so the
+  app names no folder of its own: with no `rom` line it looks in `assets/nes/`
+  in each of `SYS_DIR`'s data folders (`ucfg::each_folder`, `/net` first), with
+  no `saves` line it saves in `nes/` in the saves folder (`DIR_SAVES`;
+  `saves/nes/` kept by machine type, the owner's decision, so another NES
+  emulator could share the `.sav` files), and `controls.cfg` is in the app's
+  config folder (`DIR_CONFIG | DIR_APP`). The base dropped its `rom` and
+  `saves` lines, which said the same: `dirs.cfg` decides.
 - **The title** is "QuickNES - smb" for `smb.nes`: the app's name, then the
   ROM's file name without folder or `.nes`.
 - **Installed as the bundle only.** `make install-apps` used to copy the bare
@@ -337,7 +346,7 @@ build and went red, as intended.
   checking frames when it heads for the close box.
 - **`--ps2-script-from TEXT` splices its own note** (`[ps2] … printed at`) into
   the middle of the app's console line. Match only the line's prefix. It bit
-  again when the ROM folder became `/sd/roms/nes/`: the note moved to just
+  again when the ROM folder became `/sd/roms/nes/`: the note moved to just <!-- sd-compat: history -->
   before `" (16"`, and the two checks that included the size failed.
 - **A ROM that sits in an animated menu** repeats its pictures (SMB/Duck Hunt's
   menu cycles every ~30 frames), so no frame is unique to anchor on. Check
